@@ -67,15 +67,15 @@ async function addFiles(page, files) {
   if (await page.isVisible('#upload-all')) await page.click('#upload-all');
 }
 
+const ROOT_ID = '17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F';
+
 function checkDrive(server, files) {
-  const classFolder = [...server.drive.folders.values()].find((f) => f.name === 'Kelas 5A');
-  assert(classFolder, 'folder kelas dibuat');
-  assert.strictEqual(classFolder.parent, '17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F', 'folder kelas ada di folder admin');
-  const userFolder = [...server.drive.folders.values()].find((f) => f.parent === classFolder.id);
-  assert.strictEqual(userFolder.name, 'budi.siswa@gmail.com');
+  // default: semua file langsung di folder utama, tanpa subfolder
+  assert.strictEqual(server.drive.folders.size, 1, 'tidak ada subfolder yang dibuat');
+  const userFolder = { id: ROOT_ID };
   assert.strictEqual(server.drive.files.length, files.length, 'jumlah file di Drive');
   for (const f of files) {
-    const saved = server.drive.files.find((x) => x.name.endsWith('_' + f.name));
+    const saved = server.drive.files.find((x) => x.name === f.name);
     assert(saved, 'file tersimpan: ' + f.name);
     assert.strictEqual(saved.parent, userFolder.id);
     assert.strictEqual(sha(saved.data), sha(f.buffer), 'isi file utuh: ' + f.name);
@@ -163,7 +163,7 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     await page.getByText('1 dari 2 file tersimpan, 1 gagal.').waitFor({ timeout: 60000 });
     assert.strictEqual(server.drive.files.length, 1);
     const saved = server.drive.files[0];
-    assert(/_FOTO_BESAR\.jpg$/.test(saved.name), 'nama file: ' + saved.name);
+    assert.strictEqual(saved.name, 'FOTO_BESAR.jpg');
     assert.strictEqual(saved.mime, 'image/jpeg');
     assert(saved.data.length < big.length, 'foto lebih kecil setelah kompres');
     const dim = jpegSize(saved.data);
@@ -240,6 +240,29 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     assert.strictEqual(sha(server.drive.files.find((f) => /mp4$/.test(f.name)).data), sha(VIDEO.buffer));
     const log = server.sheets.get('Log').slice(1).map((r) => r[5].replace(/^\d{8}_\d{6}_/, '')).sort();
     assert.deepStrictEqual(log, saved, 'nama baru tercatat di Log');
+  });
+
+  await scenario('nama sama di folder yang sama → diberi (2), (3)', {}, async (page, server) => {
+    await loginAndUpload(page, server, [PHOTO]);
+    await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    await addFiles(page, [PHOTO]);
+    await page.getByText('✅ 2 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    await addFiles(page, [PHOTO]);
+    await page.getByText('✅ 3 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    assert.deepStrictEqual(server.drive.files.map((f) => f.name), ['IMG_0001.jpg', 'IMG_0001 (2).jpg', 'IMG_0001 (3).jpg']);
+    const out = JSON.parse(server.sandbox.doGet().text);
+    assert.strictEqual(out.version, server.sandbox.VERSION);
+  });
+
+  await scenario('opsi lama: folder kelas + email + awalan tanggal', { classFolder: true, userFolder: true, datePrefix: true }, async (page, server) => {
+    await loginAndUpload(page, server, [PHOTO]);
+    await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    const folders = [...server.drive.folders.values()];
+    const cls = folders.find((f) => f.name === 'Kelas 5A' && f.parent === ROOT_ID);
+    const usr = folders.find((f) => f.name === 'budi.siswa@gmail.com' && f.parent === cls.id);
+    assert(usr, 'folder kelas/email dibuat');
+    assert.match(server.drive.files[0].name, /^\d{8}_\d{6}_IMG_0001\.jpg$/);
+    assert.strictEqual(server.drive.files[0].parent, usr.id);
   });
 
   await scenario('file selain foto/video ditolak', {}, async (page, server) => {

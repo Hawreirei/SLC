@@ -1,6 +1,6 @@
 # Planning: Scan Barcode Kelas → Upload Foto/Video ke Google Drive
 
-Status: **v2, Tahap 1 & 2 selesai, setup produksi selesai, upload pertama berhasil (16 Des 2026)** (lihat README.md untuk panduan setup)
+Status: **v2 (diperbarui: file langsung di folder utama, tanpa subfolder & tanpa awalan tanggal), Tahap 1 & 2 selesai, setup produksi selesai, upload pertama berhasil (16 Des 2026)** (lihat README.md untuk panduan setup)
 
 ## 1. Keputusan yang Sudah Disepakati
 

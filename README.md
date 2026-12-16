@@ -1,13 +1,14 @@
 # SLC Upload
 
-Scan QR kelas dengan HP, login Gmail, lalu foto/video langsung tersimpan ke Google Drive admin, rapi per kelas dan per pengirim.
+Scan QR kelas dengan HP, login Gmail, lalu foto/video langsung tersimpan ke Google Drive admin, langsung ke folder Drive admin. Kelas dan pengirim tiap file tercatat di Google Sheet.
 
 ```
 Folder Drive admin (17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F)
- └── Kelas 5A/
-      └── budi@gmail.com/
-           ├── 20261216_093012_IMG_1234.jpg
-           └── 20261216_093540_VID_0007.mp4
+ ├── Upacara Senin 1.jpg
+ ├── Upacara Senin 2.jpg
+ ├── IMG_1234.jpg
+ ├── IMG_1234 (2).jpg        ← nama sama otomatis diberi (2), (3), …
+ └── VID_0007.mp4
 ```
 
 | Bagian | File | Berjalan di |
@@ -88,7 +89,7 @@ Rencana lengkap ada di [PLANNING.md](PLANNING.md).
 ## Fitur untuk Pengguna
 
 - **Ambil Foto / Rekam Video / Pilih dari Galeri**, bisa banyak file sekaligus, dengan progress bar per file.
-- **Ganti nama sebelum upload**: setelah memilih file, setiap file muncul dengan kolom nama yang bisa diubah. Isian **"Nama untuk semua"** memberi nama berurutan sekaligus (misalnya *Upacara Senin 1, 2, 3…*), dan tombol ✕ menghapus file yang salah pilih. Upload baru berjalan setelah tombol **⬆ Upload** ditekan. Ekstensi file (.jpg/.mp4) tidak bisa diubah, dan karakter terlarang (`/ \ : * ? " < > |`) dibuang otomatis. Di Drive, nama file tetap diawali tanggal & jam upload, misalnya `20261216_093012_Upacara Senin 1.jpg`, supaya urut dan tidak bentrok.
+- **Ganti nama sebelum upload**: setelah memilih file, setiap file muncul dengan kolom nama yang bisa diubah. Isian **"Nama untuk semua"** memberi nama berurutan sekaligus (misalnya *Upacara Senin 1, 2, 3…*), dan tombol ✕ menghapus file yang salah pilih. Upload baru berjalan setelah tombol **⬆ Upload** ditekan. Ekstensi file (.jpg/.mp4) tidak bisa diubah, dan karakter terlarang (`/ \ : * ? " < > |`) dibuang otomatis. Di Drive, nama file persis seperti yang diketik. Kalau nama itu sudah ada di folder, otomatis ditambah *(2)*, *(3)*, dan seterusnya, supaya tidak tertimpa atau tertukar.
 - **Kompres foto otomatis** (bisa dimatikan pengguna): foto JPG/PNG/WebP di atas 500 KB diperkecil ke sisi terpanjang 2560 px. Biasanya 4–10 MB menjadi ± 1–2 MB, tetap tajam untuk dilihat dan dicetak. Video tidak dikompres.
   > Foto hasil kompres tidak membawa data EXIF (lokasi, tanggal kamera). Jika data itu dibutuhkan, ubah `COMPRESS_PHOTOS: false` di `docs/config.js`.
 - **Tahan sinyal putus**: jika internet mati, muncul tanda *"Tidak ada internet"*, lalu upload lanjut sendiri dari posisi terakhir saat tersambung lagi.
@@ -116,6 +117,8 @@ Pengaturan di `docs/config.js`:
 | Melihat siapa upload apa | Tab **Log** (waktu, kelas, email, nama file, ukuran, link) |
 | Cek sisa penyimpanan | **SLC Upload → Cek penyimpanan Drive** |
 | Mengubah batas ukuran file | `MAX_FILE_MB` di `Code.gs` (default 1024 MB), lalu deploy versi baru |
+| Memisah file per kelas / per pengirim | Di `Code.gs`, ubah `USE_CLASS_FOLDER: true` (folder per kelas) dan/atau `USE_USER_FOLDER: true` (folder per email), lalu deploy versi baru |
+| Menambah tanggal & jam di depan nama file | `ADD_DATE_PREFIX: true` di `Code.gs`, lalu deploy versi baru |
 
 ## Masalah yang Sering Terjadi
 
@@ -134,7 +137,7 @@ Pengaturan di `docs/config.js`:
 
 1. Halaman membaca kode kelas dari link QR (`?k=KODE`) dan menanyakan nama kelas ke Apps Script.
 2. Pengguna login dengan Google. Halaman hanya menerima **email & nama**, tanpa akses ke Drive pengguna.
-3. Untuk tiap file, Apps Script memverifikasi login, membuat folder `Kelas/email`, lalu membuka sesi *resumable upload* di Drive admin.
+3. Untuk tiap file, Apps Script memverifikasi login, menentukan nama file (ditambah *(2)* bila sudah ada), lalu membuka sesi *resumable upload* di Drive admin.
 4. Browser mengirim file per potongan (8 MB langsung ke Drive). Jika browser menolak, potongan 4 MB dikirim lewat Apps Script. Kalau sinyal putus, upload dilanjutkan dari posisi terakhir.
 5. Setelah selesai, Apps Script mencatat upload di tab **Log**.
 

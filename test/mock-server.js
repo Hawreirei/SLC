@@ -43,7 +43,12 @@ function start(opts) {
         let i = 0;
         return { hasNext: () => i < list.length, next: () => folderApi(list[i++]) };
       },
-      createFolder: (name) => folderApi(newFolder(name, f.id))
+      createFolder: (name) => folderApi(newFolder(name, f.id)),
+      getFilesByName(name) {
+        const list = drive.files.filter((x) => x.parent === f.id && x.name === name);
+        let i = 0;
+        return { hasNext: () => i < list.length, next: () => ({ isTrashed: () => false, getName: () => list[i++].name }) };
+      }
     };
   }
 
@@ -174,7 +179,10 @@ function start(opts) {
   code = code
     .replace(/CLIENT_ID: '[^']*'/, "CLIENT_ID: 'test-client.apps.googleusercontent.com'")
     .replace(/SITE_URL: '[^']*'/, "SITE_URL: '" + siteOrigin + "/'")
-    .replace(/MAX_FILE_MB: \d+/, 'MAX_FILE_MB: ' + (opts.maxFileMb || 1024));
+    .replace(/MAX_FILE_MB: \d+/, 'MAX_FILE_MB: ' + (opts.maxFileMb || 1024))
+    .replace(/USE_CLASS_FOLDER: \w+/, 'USE_CLASS_FOLDER: ' + !!opts.classFolder)
+    .replace(/USE_USER_FOLDER: \w+/, 'USE_USER_FOLDER: ' + !!opts.userFolder)
+    .replace(/ADD_DATE_PREFIX: \w+/, 'ADD_DATE_PREFIX: ' + !!opts.datePrefix);
   vm.runInContext(code, sandbox, { filename: 'Code.gs' });
   sandbox.setup();
 

@@ -22,8 +22,20 @@ var CONFIG = {
   ROOT_FOLDER_NAME: 'SLC Uploads',
 
   // Batas ukuran per file (MB).
-  MAX_FILE_MB: 1024
+  MAX_FILE_MB: 1024,
+
+  // true = nama file diawali tanggal & jam upload (20261216_093012_nama.jpg).
+  // false = nama file persis seperti yang diketik pengguna; bila nama sudah ada
+  // di folder yang sama, ditambah (2), (3), dst.
+  ADD_DATE_PREFIX: false,
+
+  // Subfolder di dalam folder tujuan. false = semua file langsung di folder tujuan
+  // (kelas & pengirim tetap tercatat di tab Log dan di keterangan file).
+  USE_CLASS_FOLDER: false, // true → folder per kelas, mis. "Kelas 5A/"
+  USE_USER_FOLDER: false   // true → folder per email pengirim di dalamnya
 };
+
+var VERSION = '2026-12-16.2';
 
 var SHEET_KELAS = 'Kelas';
 var SHEET_LOG = 'Log';
@@ -45,7 +57,7 @@ var ACTIONS = {
 // ---------------------------------------------------------------------------
 
 function doGet() {
-  return json_({ ok: true, service: 'SLC Upload', configured: isConfigured_() });
+  return json_({ ok: true, service: 'SLC Upload', version: VERSION, configured: isConfigured_() });
 }
 
 function doPost(e) {
@@ -104,9 +116,10 @@ function actionStart_(req) {
     throw userError_('Penyimpanan Google Drive admin sudah penuh. Hubungi admin.', 'FULL');
   }
 
-  var folderId = getUserFolderId_(cls.name, user.email);
-  var stamp = Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss');
-  var fileName = stamp + '_' + name;
+  var folderId = getTargetFolderId_(cls.name, user.email);
+  var fileName = CONFIG.ADD_DATE_PREFIX
+    ? Utilities.formatDate(new Date(), Session.getScriptTimeZone(), 'yyyyMMdd_HHmmss') + '_' + name
+    : uniqueName_(folderId, name);
   var metadata = {
     name: fileName,
     parents: [folderId],
@@ -246,9 +259,11 @@ function allowedOrigin_(origin) {
 // Folder
 // ---------------------------------------------------------------------------
 
-function getUserFolderId_(className, email) {
+function getTargetFolderId_(className, email) {
+  if (!CONFIG.USE_CLASS_FOLDER && !CONFIG.USE_USER_FOLDER) return getRootFolder_().getId();
   var cache = CacheService.getScriptCache();
-  var key = 'folder:' + Utilities.base64EncodeWebSafe(className + '|' + email, Utilities.Charset.UTF_8);
+  var parts = [CONFIG.USE_CLASS_FOLDER ? className : '', CONFIG.USE_USER_FOLDER ? email : ''];
+  var key = 'folder:' + Utilities.base64EncodeWebSafe(parts.join('|'), Utilities.Charset.UTF_8);
   var cached = cache.get(key);
   if (cached) return cached;
 
@@ -257,13 +272,33 @@ function getUserFolderId_(className, email) {
   try {
     cached = cache.get(key);
     if (cached) return cached;
-    var classFolder = getOrCreateChild_(getRootFolder_(), className);
-    var userFolder = getOrCreateChild_(classFolder, email);
-    cache.put(key, userFolder.getId(), 3600);
-    return userFolder.getId();
+    var folder = getRootFolder_();
+    if (CONFIG.USE_CLASS_FOLDER) folder = getOrCreateChild_(folder, className);
+    if (CONFIG.USE_USER_FOLDER) folder = getOrCreateChild_(folder, email);
+    cache.put(key, folder.getId(), 3600);
+    return folder.getId();
   } finally {
     lock.releaseLock();
   }
+}
+
+/** "foto.jpg" → "foto (2).jpg" bila nama itu sudah dipakai di folder yang sama. */
+function uniqueName_(folderId, name) {
+  var folder = DriveApp.getFolderById(folderId);
+  var dot = name.lastIndexOf('.');
+  var base = dot > 0 ? name.slice(0, dot) : name;
+  var ext = dot > 0 ? name.slice(dot) : '';
+  var candidate = name;
+  for (var n = 2; n < 1000 && existsIn_(folder, candidate); n++) candidate = base + ' (' + n + ')' + ext;
+  return candidate;
+}
+
+function existsIn_(folder, name) {
+  var it = folder.getFilesByName(name);
+  while (it.hasNext()) {
+    if (!it.next().isTrashed()) return true;
+  }
+  return false;
 }
 
 function getRootFolder_() {
