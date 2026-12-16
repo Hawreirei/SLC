@@ -1,6 +1,6 @@
 # Planning: Scan Barcode Kelas → Upload Foto/Video ke Google Drive
 
-Status: **v2, Tahap 1 & 2 sudah dikerjakan** (lihat README.md untuk panduan setup)
+Status: **v2, Tahap 1 & 2 selesai, setup produksi selesai, upload pertama berhasil (16 Des 2026)** (lihat README.md untuk panduan setup)
 
 ## 1. Keputusan yang Sudah Disepakati
 
@@ -101,9 +101,9 @@ Tab **`Log`** terisi otomatis: waktu, kelas, email, nama, nama file, ukuran, lin
 ## 6. Tahapan Kerja
 
 **Tahap 0: Setup (dikerjakan admin dengan panduan README, ± 30 menit)**
-- [ ] Buat Google Sheet "SLC Admin" dan tempel `Code.gs` ke Apps Script, lalu Deploy sebagai *Web app* (Execute as: **Me**, Access: **Anyone**)
-- [ ] Buat OAuth Client ID di Google Cloud Console
-- [ ] Isi `docs/config.js`, lalu aktifkan GitHub Pages dari folder `/docs`
+- [x] Buat Google Sheet "SLC Admin" dan tempel `Code.gs` ke Apps Script, lalu Deploy sebagai *Web app* (Execute as: **Me**, Access: **Anyone**)
+- [x] Buat OAuth Client ID di Google Cloud Console
+- [x] Isi `docs/config.js`, lalu aktifkan GitHub Pages dari folder `/docs`
 
 **Tahap 1: MVP (± 2 hari coding)**
 - [x] Halaman upload: baca kode kelas dari link, tampilkan nama kelas, tombol login
