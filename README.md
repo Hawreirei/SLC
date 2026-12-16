@@ -88,6 +88,7 @@ Rencana lengkap ada di [PLANNING.md](PLANNING.md).
 ## Fitur untuk Pengguna
 
 - **Ambil Foto / Rekam Video / Pilih dari Galeri**, bisa banyak file sekaligus, dengan progress bar per file.
+- **Ganti nama sebelum upload**: setelah memilih file, setiap file muncul dengan kolom nama yang bisa diubah. Isian **"Nama untuk semua"** memberi nama berurutan sekaligus (misalnya *Upacara Senin 1, 2, 3…*), dan tombol ✕ menghapus file yang salah pilih. Upload baru berjalan setelah tombol **⬆ Upload** ditekan. Ekstensi file (.jpg/.mp4) tidak bisa diubah, dan karakter terlarang (`/ \ : * ? " < > |`) dibuang otomatis. Di Drive, nama file tetap diawali tanggal & jam upload, misalnya `20261216_093012_Upacara Senin 1.jpg`, supaya urut dan tidak bentrok.
 - **Kompres foto otomatis** (bisa dimatikan pengguna): foto JPG/PNG/WebP di atas 500 KB diperkecil ke sisi terpanjang 2560 px. Biasanya 4–10 MB menjadi ± 1–2 MB, tetap tajam untuk dilihat dan dicetak. Video tidak dikompres.
   > Foto hasil kompres tidak membawa data EXIF (lokasi, tanggal kamera). Jika data itu dibutuhkan, ubah `COMPRESS_PHOTOS: false` di `docs/config.js`.
 - **Tahan sinyal putus**: jika internet mati, muncul tanda *"Tidak ada internet"*, lalu upload lanjut sendiri dari posisi terakhir saat tersambung lagi.

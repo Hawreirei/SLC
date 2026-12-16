@@ -59,7 +59,12 @@ async function loginAndUpload(page, server, files) {
   await page.getByRole('heading', { name: 'Kelas 5A' }).waitFor();
   await page.click('#fake-google');
   await page.getByText('Budi.Siswa@gmail.com').waitFor();
+  await addFiles(page, files);
+}
+
+async function addFiles(page, files) {
   await page.setInputFiles('input[multiple]', files);
+  if (await page.isVisible('#upload-all')) await page.click('#upload-all');
 }
 
 function checkDrive(server, files) {
@@ -153,7 +158,7 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     const big = await makeJpeg(page, 4032, 3024);
     assert(big.length > 5 * 1024 * 1024, 'foto uji harus > batas 5 MB, ukuran: ' + big.length);
     await page.click('#fake-google');
-    await page.setInputFiles('input[multiple]', [{ name: 'FOTO_BESAR.JPG', mimeType: 'image/jpeg', buffer: big }, VIDEO]);
+    await addFiles(page, [{ name: 'FOTO_BESAR.JPG', mimeType: 'image/jpeg', buffer: big }, VIDEO]);
     await page.getByText('Ukuran file melebihi batas 5 MB.').waitFor();
     await page.getByText('1 dari 2 file tersimpan, 1 gagal.').waitFor({ timeout: 60000 });
     assert.strictEqual(server.drive.files.length, 1);
@@ -173,7 +178,7 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     await page.click('#fake-google');
     await page.uncheck('#compress');
     const photo = { name: 'ASLI.jpg', mimeType: 'image/jpeg', buffer: big };
-    await page.setInputFiles('input[multiple]', [photo]);
+    await addFiles(page, [photo]);
     await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
     checkDrive(server, [photo]);
     await page.reload();
@@ -207,6 +212,34 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     await page.goto(server.siteOrigin + '/');
     await page.getByRole('heading', { name: 'Kelas 5A' }).waitFor();
     assert(page.url().includes('?k=' + server.classCode()), 'URL berisi kode kelas terakhir');
+  });
+
+  await scenario('ganti nama sebelum upload (per file, semua sekaligus, hapus)', {}, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    const third = { name: 'salah_pilih.jpg', mimeType: 'image/jpeg', buffer: rand(2000) };
+    await page.setInputFiles('input[multiple]', [PHOTO, VIDEO, third]);
+    await page.getByRole('button', { name: '⬆ Upload 3 file' }).waitFor();
+    assert.strictEqual(server.drive.files.length, 0, 'belum ada upload sebelum tombol ditekan');
+    // hapus file ketiga (paling atas di daftar)
+    const before = await page.$$eval('.item.draft .rename input', (els) => els.map((e) => e.value));
+    await page.locator('.item.draft').nth(before.indexOf('salah_pilih')).getByRole('button', { name: 'Hapus dari daftar' }).click();
+    await page.getByRole('button', { name: '⬆ Upload 2 file' }).waitFor();
+    // nama semua sekaligus
+    await page.fill('#bulk-name', 'Upacara Senin');
+    await page.click('#bulk-apply');
+    const names = await page.$$eval('.item.draft .rename input', (els) => els.map((e) => e.value));
+    assert.deepStrictEqual(names.sort(), ['Upacara Senin 1', 'Upacara Senin 2']);
+    // ganti satu file secara manual (karakter terlarang dibuang, ekstensi diketik ulang diabaikan)
+    await page.locator('.item', { has: page.locator('.ext', { hasText: '.jpg' }) }).locator('.rename input').fill('Foto: Juara/1.jpg');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'rename.png') });
+    await page.click('#upload-all');
+    await page.getByText('✅ 2 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    const saved = server.drive.files.map((f) => f.name.replace(/^\d{8}_\d{6}_/, '')).sort();
+    assert.deepStrictEqual(saved, ['Foto Juara1.jpg', 'Upacara Senin 2.mp4']);
+    assert.strictEqual(sha(server.drive.files.find((f) => /mp4$/.test(f.name)).data), sha(VIDEO.buffer));
+    const log = server.sheets.get('Log').slice(1).map((r) => r[5].replace(/^\d{8}_\d{6}_/, '')).sort();
+    assert.deepStrictEqual(log, saved, 'nama baru tercatat di Log');
   });
 
   await scenario('file selain foto/video ditolak', {}, async (page, server) => {

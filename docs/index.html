@@ -76,6 +76,15 @@
         <span><strong>Kompres foto</strong> <span class="muted">· hemat kuota, video tidak dikompres</span></span>
       </label>
 
+      <div id="drafts" class="card drafts" hidden>
+        <p class="drafts-title"><strong>Beri nama file</strong> <span class="muted">· opsional, ketuk nama file di bawah untuk mengubah</span></p>
+        <div class="bulk">
+          <input id="bulk-name" type="text" maxlength="80" placeholder="Nama untuk semua, mis. Upacara Senin" enterkeyhint="done">
+          <button id="bulk-apply" class="btn small ghost" type="button">Terapkan</button>
+        </div>
+        <button id="upload-all" class="btn block" type="button">⬆ Upload</button>
+      </div>
+
       <p id="summary" class="summary" hidden></p>
       <ul id="queue" class="queue"></ul>
     </section>

@@ -34,7 +34,11 @@
     offline: $('offline'),
     compress: $('compress'),
     install: $('install'),
-    iosHint: $('ios-hint')
+    iosHint: $('ios-hint'),
+    drafts: $('drafts'),
+    bulkName: $('bulk-name'),
+    bulkApply: $('bulk-apply'),
+    uploadAll: $('upload-all')
   };
 
   var state = {
@@ -71,8 +75,13 @@
     window.addEventListener('online', function () { el.offline.hidden = true; });
     el.offline.hidden = navigator.onLine !== false;
     el.logout.addEventListener('click', logout);
+    el.uploadAll.addEventListener('click', uploadDrafts);
+    el.bulkApply.addEventListener('click', applyBulkName);
+    el.bulkName.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter') { e.preventDefault(); applyBulkName(); el.bulkName.blur(); }
+    });
     window.addEventListener('beforeunload', function (e) {
-      if (state.busy) { e.preventDefault(); e.returnValue = ''; }
+      if (state.busy || draftItems().length) { e.preventDefault(); e.returnValue = ''; }
     });
 
     if (!CFG.SCRIPT_URL || /GANTI_/.test(CFG.SCRIPT_URL) || !CFG.CLIENT_ID || /GANTI_/.test(CFG.CLIENT_ID)) {
@@ -218,15 +227,79 @@
 
   function addFiles(list) {
     for (var i = 0; i < list.length; i++) {
-      var item = { file: list[i], status: 'waiting', sent: 0, error: '', link: '' };
+      var parts = splitName(list[i].name);
+      var item = { file: list[i], status: 'draft', sent: 0, error: '', link: '', base: parts.base, ext: parts.ext };
       item.el = renderItem(item);
       el.queue.insertBefore(item.el.root, el.queue.firstChild);
       state.items.push(item);
       var problem = checkFile(list[i]);
       if (problem) setItem(item, 'error', 0, problem, true);
     }
+    updateDrafts();
+    updateSummary();
+  }
+
+  // -------------------------------------------------------------------------
+  // Ganti nama sebelum upload
+  // -------------------------------------------------------------------------
+
+  function draftItems() {
+    return state.items.filter(function (it) { return it.status === 'draft'; });
+  }
+
+  function updateDrafts() {
+    var n = draftItems().length;
+    el.drafts.hidden = n === 0;
+    el.uploadAll.textContent = '⬆ Upload ' + n + ' file';
+  }
+
+  function applyBulkName() {
+    var name = cleanBase(el.bulkName.value, '');
+    if (!name) return el.bulkName.focus();
+    var drafts = draftItems();
+    drafts.forEach(function (it, i) {
+      it.base = drafts.length > 1 ? name + ' ' + (i + 1) : name;
+      it.el.input.value = it.base;
+    });
+  }
+
+  function uploadDrafts() {
+    var drafts = draftItems();
+    drafts.forEach(function (it) {
+      it.base = cleanBase(it.base, it.ext) || splitName(it.file.name).base;
+      setItem(it, 'waiting', 0);
+    });
+    el.bulkName.value = '';
+    updateDrafts();
     updateSummary();
     processQueue();
+  }
+
+  function removeItem(item) {
+    var i = state.items.indexOf(item);
+    if (i >= 0) state.items.splice(i, 1);
+    item.el.root.remove();
+    updateDrafts();
+    updateSummary();
+  }
+
+  function splitName(name) {
+    var m = /^(.*?)(\.[A-Za-z0-9]{1,6})?$/.exec(String(name || ''));
+    var base = m[1] || 'file';
+    return { base: base, ext: m[2] || '' };
+  }
+
+  function cleanBase(s, ext) {
+    var v = String(s || '')
+      .replace(/[\\\/:*?"<>|\u0000-\u001f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (ext && v.toLowerCase().endsWith(ext.toLowerCase())) v = v.slice(0, -ext.length).trim();
+    return v.slice(0, 100);
+  }
+
+  function displayName(item) {
+    return (cleanBase(item.base, item.ext) || splitName(item.file.name).base) + (item.originalSize ? '.jpg' : item.ext);
   }
 
   function hasItems() { return state.items.length > 0; }
@@ -331,7 +404,7 @@
         return api('start', {
           idToken: state.user.token,
           k: state.code,
-          name: f.name,
+          name: displayName(item),
           mime: f.type,
           size: f.size,
           origin: location.origin,
@@ -522,7 +595,24 @@
     meta.className = 'meta';
     var name = document.createElement('div');
     name.className = 'name';
-    name.textContent = f.name;
+    var nameText = document.createElement('span');
+    var editor = document.createElement('label');
+    editor.className = 'rename';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 100;
+    input.value = item.base;
+    input.setAttribute('aria-label', 'Nama file');
+    input.setAttribute('enterkeyhint', 'done');
+    input.addEventListener('input', function () { item.base = input.value; });
+    input.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') input.blur(); });
+    var ext = document.createElement('span');
+    ext.className = 'ext';
+    ext.textContent = item.ext;
+    editor.appendChild(input);
+    editor.appendChild(ext);
+    name.appendChild(nameText);
+    name.appendChild(editor);
     var sub = document.createElement('div');
     sub.className = 'sub';
     var bar = document.createElement('div');
@@ -537,9 +627,9 @@
     li.appendChild(thumb);
     li.appendChild(meta);
     li.appendChild(st);
-    var refs = { root: li, sub: sub, fill: fill, state: st };
+    var refs = { root: li, sub: sub, fill: fill, state: st, nameText: nameText, editor: editor, input: input };
     item.el = refs;
-    setItem(item, 'waiting', 0);
+    setItem(item, item.status, 0);
     return refs;
   }
 
@@ -554,7 +644,19 @@
     e.fill.style.width = (status === 'waiting' ? 0 : pct) + '%';
     e.sub.textContent = note || (formatSize(item.sent) + ' / ' + formatSize(item.file.size));
     e.state.textContent = '';
-    if (status === 'done') {
+    e.editor.hidden = item.status !== 'draft';
+    e.nameText.hidden = item.status === 'draft';
+    e.nameText.textContent = item.status === 'error' && noRetry ? item.file.name : displayName(item);
+    if (status === 'draft') {
+      e.sub.textContent = formatSize(item.file.size);
+      var del = document.createElement('button');
+      del.className = 'icon-btn';
+      del.type = 'button';
+      del.textContent = '✕';
+      del.setAttribute('aria-label', 'Hapus dari daftar');
+      del.onclick = function () { removeItem(item); };
+      e.state.appendChild(del);
+    } else if (status === 'done') {
       e.sub.textContent = (item.originalSize ? formatSize(item.originalSize) + ' → ' : '') + formatSize(item.file.size) + ' · tersimpan';
       e.state.textContent = '✓ Selesai';
     } else if (status === 'error' && noRetry) {
@@ -578,10 +680,11 @@
   }
 
   function updateSummary() {
-    var total = state.items.length;
+    var items = state.items.filter(function (i) { return i.status !== 'draft'; });
+    var total = items.length;
     if (!total) { el.summary.hidden = true; return; }
-    var done = state.items.filter(function (i) { return i.status === 'done'; }).length;
-    var failed = state.items.filter(function (i) { return i.status === 'error'; }).length;
+    var done = items.filter(function (i) { return i.status === 'done'; }).length;
+    var failed = items.filter(function (i) { return i.status === 'error'; }).length;
     el.summary.hidden = false;
     el.summary.className = 'summary' + (done === total ? ' done' : '');
     if (done === total) {

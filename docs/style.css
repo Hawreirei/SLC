@@ -13,6 +13,8 @@
 
 * { box-sizing: border-box; }
 
+[hidden] { display: none !important; }
+
 html, body { margin: 0; }
 
 body {
@@ -188,6 +190,40 @@ body {
 .state button { font-size: .8rem; padding: 4px 10px; }
 
 .foot { text-align: center; margin-top: 18px; font-size: .82rem; }
+
+.btn.block { display: block; width: 100%; padding: 14px 18px; font-size: 1.05rem; }
+
+.drafts { border-color: var(--blue); }
+.drafts-title { margin: 0 0 10px; font-size: .95rem; }
+.bulk { display: flex; gap: 8px; margin-bottom: 12px; }
+.bulk input, .rename input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  font-size: 16px; /* cegah zoom otomatis di iPhone */
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  color: var(--ink);
+}
+.bulk input:focus, .rename input:focus { outline: 2px solid var(--blue); border-color: transparent; }
+.rename { display: flex; align-items: center; gap: 4px; }
+.rename .ext { font-size: .85rem; color: var(--muted); flex: none; }
+.item.draft .bar { display: none; }
+.item.draft .meta .name { overflow: visible; padding: 2px 0; }
+.icon-btn {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+.icon-btn:active { background: var(--line); }
 .foot p { margin: 0 0 10px; }
 
 .toggle {
