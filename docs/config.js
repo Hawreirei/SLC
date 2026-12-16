@@ -8,5 +8,10 @@ window.SLC_CONFIG = {
 
   // Coba kirim file langsung ke Google Drive (lebih cepat). Jika browser menolak,
   // otomatis pindah ke jalur lewat Apps Script.
-  DIRECT_UPLOAD: true
+  DIRECT_UPLOAD: true,
+
+  // Kompres foto sebelum upload (hemat kuota Drive). Pengguna tetap bisa mematikannya.
+  COMPRESS_PHOTOS: true,
+  PHOTO_MAX_PX: 2560,   // sisi terpanjang foto setelah dikompres
+  PHOTO_QUALITY: 0.85   // kualitas JPEG (0–1)
 };

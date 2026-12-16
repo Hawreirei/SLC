@@ -5,6 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f5fbf">
   <title>SLC Upload</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="SLC Upload">
   <link rel="stylesheet" href="style.css">
   <script src="config.js"></script>
   <script src="app.js" defer></script>
@@ -32,6 +37,9 @@
     </section>
 
     <section id="msg" class="notice error" hidden></section>
+    <section id="offline" class="notice warn" hidden>
+      <strong>Tidak ada internet.</strong> Upload akan lanjut otomatis saat HP tersambung lagi.
+    </section>
 
     <section id="login" class="card center" hidden>
       <p id="login-text">Masuk dengan akun Gmail kamu untuk mulai upload.</p>
@@ -63,12 +71,19 @@
         </label>
       </div>
 
+      <label class="toggle">
+        <input id="compress" type="checkbox">
+        <span><strong>Kompres foto</strong> <span class="muted">· hemat kuota, video tidak dikompres</span></span>
+      </label>
+
       <p id="summary" class="summary" hidden></p>
       <ul id="queue" class="queue"></ul>
     </section>
 
     <footer class="foot muted">
-      File tersimpan di Google Drive kelas. Jangan tutup halaman ini sampai upload selesai.
+      <p>File tersimpan di Google Drive kelas. Jangan tutup halaman ini sampai upload selesai.</p>
+      <button id="install" class="btn small ghost" type="button" hidden>📲 Pasang di layar utama</button>
+      <p id="ios-hint" hidden>Pasang di iPhone: ketuk <b>Bagikan</b> lalu <b>Tambah ke Layar Utama</b>.</p>
     </footer>
   </main>
 </body>

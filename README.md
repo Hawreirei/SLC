@@ -15,6 +15,7 @@ Folder Drive admin (17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F)
 | Halaman upload (untuk murid/orang tua) | `docs/index.html`, `docs/app.js`, `docs/style.css` | GitHub Pages |
 | Halaman cetak QR (untuk admin) | `docs/qr.html` | GitHub Pages |
 | Pengaturan website | `docs/config.js` | GitHub Pages |
+| Aplikasi layar utama (PWA) | `docs/manifest.webmanifest`, `docs/sw.js`, `docs/icons/` | GitHub Pages |
 | Jembatan ke Google Drive | `apps-script/Code.gs` | Google Apps Script (akun admin) |
 | Daftar kelas & log upload | Google Sheet "SLC Admin" | Google Drive admin |
 
@@ -84,6 +85,26 @@ Rencana lengkap ada di [PLANNING.md](PLANNING.md).
 
 ---
 
+## Fitur untuk Pengguna
+
+- **Ambil Foto / Rekam Video / Pilih dari Galeri**, bisa banyak file sekaligus, dengan progress bar per file.
+- **Kompres foto otomatis** (bisa dimatikan pengguna): foto JPG/PNG/WebP di atas 500 KB diperkecil ke sisi terpanjang 2560 px. Biasanya 4–10 MB menjadi ± 1–2 MB, tetap tajam untuk dilihat dan dicetak. Video tidak dikompres.
+  > Foto hasil kompres tidak membawa data EXIF (lokasi, tanggal kamera). Jika data itu dibutuhkan, ubah `COMPRESS_PHOTOS: false` di `docs/config.js`.
+- **Tahan sinyal putus**: jika internet mati, muncul tanda *"Tidak ada internet"*, lalu upload lanjut sendiri dari posisi terakhir saat tersambung lagi.
+- **Cek file sebelum upload**: file selain foto/video dan file yang melebihi batas ukuran langsung ditandai ✕ tanpa membuang kuota internet.
+- **Ingat kelas terakhir**: membuka `https://hawreirei.github.io/SLC/` tanpa QR langsung menuju kelas terakhir yang di-scan.
+- **Pasang di layar utama**: di Android muncul tombol *📲 Pasang di layar utama*. Di iPhone, buka lewat Safari, lalu ketuk **Bagikan → Tambah ke Layar Utama**.
+- **Layar tetap menyala** selama upload (di browser yang mendukung).
+
+Pengaturan di `docs/config.js`:
+
+| Pengaturan | Default | Arti |
+|---|---|---|
+| `COMPRESS_PHOTOS` | `true` | Kompres foto aktif saat pertama kali dibuka (pengguna bisa mengubah, pilihannya diingat) |
+| `PHOTO_MAX_PX` | `2560` | Sisi terpanjang foto setelah kompres |
+| `PHOTO_QUALITY` | `0.85` | Kualitas JPEG 0–1 |
+| `DIRECT_UPLOAD` | `true` | Coba upload langsung ke Drive (lebih cepat), dengan jalur Apps Script sebagai cadangan |
+
 ## Pengelolaan Sehari-hari
 
 | Ingin… | Caranya |
@@ -126,6 +147,8 @@ Uji otomatis menjalankan `Code.gs` dengan tiruan layanan Google, lalu menguji ha
 node test/e2e.js
 ```
 
-Skenario yang diuji: upload langsung ke Drive, fallback saat CORS ditolak, koneksi putus-putus (isi file tetap utuh dan log tidak dobel), file non-foto/video ditolak, kode QR salah/nonaktif, token login palsu, dan halaman cetak QR.
+Skenario yang diuji: upload langsung ke Drive, fallback saat CORS ditolak, koneksi putus-putus (isi file tetap utuh dan log tidak dobel), internet mati lalu hidup lagi, kompres foto (ukuran & resolusi) dan saat kompres dimatikan, batas ukuran file, file non-foto/video ditolak, kode QR salah/nonaktif, token login palsu, PWA (manifest, service worker, kelas terakhir diingat), dan halaman cetak QR.
+
+Default memakai tampilan Android (Pixel 7). Untuk tampilan iPhone: `DEVICE='iPhone 13' node test/e2e.js`. Ini tetap memakai mesin Chromium, jadi Safari asli perlu dicoba langsung di iPhone.
 
 Untuk mencoba manual: `node test/mock-server.js`, lalu buka link yang tercetak di terminal.

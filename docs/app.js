@@ -8,6 +8,11 @@
   var DIRECT_CHUNK = 8 * MB;
   var MAX_RETRY = 8;
   var USER_KEY = 'slc_user';
+  var CLASS_KEY = 'slc_last_class';
+  var COMPRESS_KEY = 'slc_compress';
+  var PHOTO_MAX_PX = CFG.PHOTO_MAX_PX || 2560;
+  var PHOTO_QUALITY = CFG.PHOTO_QUALITY || 0.85;
+  var MEDIA_EXT = /\.(jpe?g|png|gif|webp|heic|heif|bmp|mp4|mov|m4v|webm|3gp|mkv|avi)$/i;
 
   var $ = function (id) { return document.getElementById(id); };
   var el = {
@@ -25,12 +30,19 @@
     summary: $('summary'),
     inapp: $('inapp'),
     openChrome: $('open-chrome'),
-    copyLink: $('copy-link')
+    copyLink: $('copy-link'),
+    offline: $('offline'),
+    compress: $('compress'),
+    install: $('install'),
+    iosHint: $('ios-hint')
   };
 
   var state = {
-    code: new URLSearchParams(location.search).get('k') || '',
+    code: new URLSearchParams(location.search).get('k') || storedGet(CLASS_KEY) || '',
     className: '',
+    maxFileMb: 0,
+    compress: storedGet(COMPRESS_KEY) !== null ? storedGet(COMPRESS_KEY) === '1' : CFG.COMPRESS_PHOTOS !== false,
+    installPrompt: null,
     user: loadUser(),
     items: [],
     busy: false,
@@ -49,6 +61,15 @@
   function init() {
     detectInAppBrowser();
     bindPickers();
+    setupPwa();
+    el.compress.checked = state.compress;
+    el.compress.addEventListener('change', function () {
+      state.compress = el.compress.checked;
+      storedSet(COMPRESS_KEY, state.compress ? '1' : '0');
+    });
+    window.addEventListener('offline', function () { el.offline.hidden = false; });
+    window.addEventListener('online', function () { el.offline.hidden = true; });
+    el.offline.hidden = navigator.onLine !== false;
     el.logout.addEventListener('click', logout);
     window.addEventListener('beforeunload', function (e) {
       if (state.busy) { e.preventDefault(); e.returnValue = ''; }
@@ -65,11 +86,22 @@
 
     api('getClass', { k: state.code }).then(function (res) {
       state.className = res.name;
+      state.maxFileMb = res.maxFileMb || 0;
+      storedSet(CLASS_KEY, state.code);
+      if (!new URLSearchParams(location.search).get('k')) {
+        history.replaceState(null, '', '?k=' + encodeURIComponent(state.code));
+      }
       el.className.textContent = res.name;
       document.title = 'Upload · ' + res.name;
       showAuthState();
       whenGoogleReady(setupGoogle);
     }).catch(function (err) {
+      if (err.code === 'NETWORK') {
+        el.className.textContent = 'Tidak ada koneksi';
+        showError('Tidak bisa terhubung ke server. Periksa internet lalu muat ulang halaman.');
+        return;
+      }
+      if (err.code === 'CLASS' && storedGet(CLASS_KEY) === state.code) storedSet(CLASS_KEY, '');
       el.className.textContent = 'QR tidak valid';
       showError(err.message);
     });
@@ -190,12 +222,78 @@
       item.el = renderItem(item);
       el.queue.insertBefore(item.el.root, el.queue.firstChild);
       state.items.push(item);
+      var problem = checkFile(list[i]);
+      if (problem) setItem(item, 'error', 0, problem, true);
     }
     updateSummary();
     processQueue();
   }
 
   function hasItems() { return state.items.length > 0; }
+
+  function checkFile(f) {
+    if (!/^(image|video)\//i.test(f.type) && !MEDIA_EXT.test(f.name)) return 'Hanya foto dan video yang bisa diupload.';
+    if (!f.size) return 'File kosong atau tidak terbaca.';
+    // Foto besar masih bisa lolos setelah dikompres, jadi batas ukuran hanya dicek untuk video & file lain.
+    var compressible = state.compress && isCompressible(f);
+    if (state.maxFileMb && !compressible && f.size > state.maxFileMb * MB) {
+      return 'Ukuran file melebihi batas ' + state.maxFileMb + ' MB.';
+    }
+    return '';
+  }
+
+  // -------------------------------------------------------------------------
+  // Kompres foto
+  // -------------------------------------------------------------------------
+
+  function isCompressible(f) {
+    return /^image\/(jpeg|png|webp)$/i.test(f.type) && f.size > 500 * 1024;
+  }
+
+  async function maybeCompress(item) {
+    var f = item.file;
+    if (!state.compress || item.compressed || !isCompressible(f)) return;
+    item.compressed = true;
+    setItem(item, 'uploading', 0, 'Mengompres foto…');
+    try {
+      var img = await decodeImage(f);
+      var w = img.width, h = img.height;
+      var scale = Math.min(1, PHOTO_MAX_PX / Math.max(w, h));
+      var canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      var ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff'; // latar putih untuk PNG transparan
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      if (img.close) img.close();
+      var blob = await new Promise(function (r) { canvas.toBlob(r, 'image/jpeg', PHOTO_QUALITY); });
+      canvas.width = canvas.height = 0;
+      if (!blob || blob.size >= f.size * 0.9) return; // tidak cukup menghemat → pakai file asli
+      var name = f.name.replace(/\.(jpe?g|png|webp)$/i, '') + '.jpg';
+      item.originalSize = f.size;
+      item.file = new File([blob], name, { type: 'image/jpeg', lastModified: f.lastModified });
+    } catch (e) {
+      console.warn('[SLC] Kompres gagal, pakai file asli', e);
+    }
+  }
+
+  function decodeImage(file) {
+    if (window.createImageBitmap) {
+      return createImageBitmap(file, { imageOrientation: 'from-image' }).catch(function () { return decodeWithImg(file); });
+    }
+    return decodeWithImg(file);
+  }
+
+  function decodeWithImg(file) {
+    return new Promise(function (resolve, reject) {
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('decode')); };
+      img.src = url;
+    });
+  }
 
   async function processQueue() {
     if (state.busy) return;
@@ -221,9 +319,14 @@
   // -------------------------------------------------------------------------
 
   async function uploadItem(item) {
-    var f = item.file;
     setItem(item, 'uploading', 0);
     try {
+      await maybeCompress(item);
+      var f = item.file;
+      if (state.maxFileMb && f.size > state.maxFileMb * MB) {
+        throw mkErr('Ukuran file melebihi batas ' + state.maxFileMb + ' MB.', 'APP');
+      }
+      setItem(item, 'uploading', 0);
       var s = await withRetry(function () {
         return api('start', {
           idToken: state.user.token,
@@ -249,7 +352,10 @@
           else offset = r.offset;
           setItem(item, 'uploading', offset);
         } catch (err) {
-          if (err.corsFail && !state.directWorked) {
+          if (navigator.onLine === false) {
+            setItem(item, 'retry', offset, 'Menunggu internet…');
+            await waitOnline();
+          } else if (err.corsFail && !state.directWorked) {
             state.direct = false; // browser menolak upload langsung → pakai jalur Apps Script
           } else {
             if (!isRetryable(err) || ++failures > MAX_RETRY) throw err;
@@ -266,7 +372,7 @@
         }
       }
       item.link = result.link || '';
-      setItem(item, 'done', f.size);
+      setItem(item, 'done', item.file.size);
     } catch (err) {
       if (err.code === 'AUTH') {
         state.user && (state.user.exp = 0);
@@ -330,11 +436,30 @@
       try {
         return await fn();
       } catch (err) {
-        if (!isRetryable(err) || attempt >= MAX_RETRY) throw err;
+        if (!isRetryable(err)) throw err;
+        if (navigator.onLine === false) {
+          if (item) setItem(item, 'retry', item.sent, 'Menunggu internet…');
+          await waitOnline();
+          attempt--;
+          continue;
+        }
+        if (attempt >= MAX_RETRY) throw err;
         if (item) setItem(item, 'retry', item.sent, 'Koneksi terputus, mencoba lagi (' + (attempt + 1) + ')…');
         await sleep(Math.min(30000, 1000 * Math.pow(2, attempt + 1)));
       }
     }
+  }
+
+  function waitOnline() {
+    if (navigator.onLine !== false) return Promise.resolve();
+    el.offline.hidden = false;
+    return new Promise(function (resolve) {
+      window.addEventListener('online', function onOnline() {
+        window.removeEventListener('online', onOnline);
+        el.offline.hidden = true;
+        setTimeout(resolve, 1000);
+      });
+    });
   }
 
   function isRetryable(err) {
@@ -418,7 +543,7 @@
     return refs;
   }
 
-  function setItem(item, status, sent, note) {
+  function setItem(item, status, sent, note, noRetry) {
     item.status = status === 'retry' ? 'uploading' : status;
     item.sent = Math.max(0, Math.min(sent || 0, item.file.size));
     if (status === 'error') item.error = note || '';
@@ -430,8 +555,10 @@
     e.sub.textContent = note || (formatSize(item.sent) + ' / ' + formatSize(item.file.size));
     e.state.textContent = '';
     if (status === 'done') {
-      e.sub.textContent = formatSize(item.file.size) + ' · tersimpan';
+      e.sub.textContent = (item.originalSize ? formatSize(item.originalSize) + ' → ' : '') + formatSize(item.file.size) + ' · tersimpan';
       e.state.textContent = '✓ Selesai';
+    } else if (status === 'error' && noRetry) {
+      e.state.textContent = '✕';
     } else if (status === 'error') {
       var btn = document.createElement('button');
       btn.className = 'btn small ghost';
@@ -480,6 +607,41 @@
   function hideError() { el.msg.hidden = true; }
 
   function sleep(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+
+  function storedGet(key) {
+    try { return localStorage.getItem(key); } catch (e) { return null; }
+  }
+
+  function storedSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+  }
+
+  // -------------------------------------------------------------------------
+  // PWA: bisa dipasang di layar utama
+  // -------------------------------------------------------------------------
+
+  function setupPwa() {
+    if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+      navigator.serviceWorker.register('sw.js').catch(function (e) { console.warn('[SLC] SW gagal', e); });
+    }
+    var standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    if (standalone) return;
+    window.addEventListener('beforeinstallprompt', function (e) {
+      e.preventDefault();
+      state.installPrompt = e;
+      el.install.hidden = false;
+    });
+    el.install.addEventListener('click', function () {
+      if (!state.installPrompt) return;
+      state.installPrompt.prompt();
+      state.installPrompt.userChoice.finally(function () {
+        state.installPrompt = null;
+        el.install.hidden = true;
+      });
+    });
+    var ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/i.test(ua) && /Safari/i.test(ua) && !/CriOS|FxiOS|EdgiOS/i.test(ua)) el.iosHint.hidden = false;
+  }
 
   async function keepAwake(on) {
     try {

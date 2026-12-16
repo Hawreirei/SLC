@@ -16,7 +16,7 @@ const crypto = require('crypto');
 const ROOT = path.join(__dirname, '..');
 const DOCS = path.join(ROOT, 'docs');
 const ROOT_FOLDER_ID = '17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F';
-const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
+const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 
 function start(opts) {
   opts = Object.assign({ port: 8000, drivePort: 8001, cors: true, direct: true, flaky: false, log: false }, opts);
@@ -173,7 +173,8 @@ function start(opts) {
   let code = fs.readFileSync(path.join(ROOT, 'apps-script', 'Code.gs'), 'utf8');
   code = code
     .replace(/CLIENT_ID: '[^']*'/, "CLIENT_ID: 'test-client.apps.googleusercontent.com'")
-    .replace(/SITE_URL: '[^']*'/, "SITE_URL: '" + siteOrigin + "/'");
+    .replace(/SITE_URL: '[^']*'/, "SITE_URL: '" + siteOrigin + "/'")
+    .replace(/MAX_FILE_MB: \d+/, 'MAX_FILE_MB: ' + (opts.maxFileMb || 1024));
   vm.runInContext(code, sandbox, { filename: 'Code.gs' });
   sandbox.setup();
 

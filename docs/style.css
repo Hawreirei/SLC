@@ -188,3 +188,18 @@ body {
 .state button { font-size: .8rem; padding: 4px 10px; }
 
 .foot { text-align: center; margin-top: 18px; font-size: .82rem; }
+.foot p { margin: 0 0 10px; }
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin-bottom: 12px;
+  font-size: .92rem;
+  cursor: pointer;
+}
+.toggle input { width: 20px; height: 20px; accent-color: var(--blue); flex: none; }

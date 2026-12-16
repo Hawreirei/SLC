@@ -1,6 +1,6 @@
 # Planning: Scan Barcode Kelas → Upload Foto/Video ke Google Drive
 
-Status: **v2, Tahap 1 sudah dikerjakan** (lihat README.md untuk panduan setup)
+Status: **v2, Tahap 1 & 2 sudah dikerjakan** (lihat README.md untuk panduan setup)
 
 ## 1. Keputusan yang Sudah Disepakati
 
@@ -112,11 +112,11 @@ Tab **`Log`** terisi otomatis: waktu, kelas, email, nama, nama file, ukuran, lin
 - [x] Generator QR siap cetak (`qr.html`)
 
 **Tahap 2: Penyempurnaan (± 1–2 hari)**
-- [ ] Retry otomatis dan lanjut upload setelah sinyal putus
-- [ ] Peringatan jika dibuka dari browser dalam aplikasi (WA/IG). Login Google diblokir di sana, jadi tampilkan tombol "Buka di Chrome/Safari"
-- [ ] Batas ukuran per file, hanya menerima gambar/video
-- [ ] Opsi kompres foto sebelum upload (hemat kuota)
-- [ ] PWA: bisa "Tambahkan ke Layar Utama"
+- [x] Retry otomatis dan lanjut upload setelah sinyal putus
+- [x] Peringatan jika dibuka dari browser dalam aplikasi (WA/IG). Login Google diblokir di sana, jadi tampilkan tombol "Buka di Chrome/Safari"
+- [x] Batas ukuran per file, hanya menerima gambar/video
+- [x] Opsi kompres foto sebelum upload (hemat kuota)
+- [x] PWA: bisa "Tambahkan ke Layar Utama"
 
 **Tahap 3: Uji coba (± 1 hari)**
 - [ ] Android (Chrome) dan iPhone (Safari), video besar lewat data seluler

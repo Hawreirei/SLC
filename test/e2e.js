@@ -35,7 +35,7 @@ const rand = (n) => crypto.randomBytes(n);
 async function scenario(name, serverOpts, fn) {
   const server = await start(Object.assign({ port: 8100, drivePort: 8101 }, serverOpts));
   const browser = await chromium.launch();
-  const context = await browser.newContext(Object.assign({}, devices['Pixel 7']));
+  const context = await browser.newContext(Object.assign({}, devices[process.env.DEVICE || 'Pixel 7']));
   await context.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS_STUB }));
   const page = await context.newPage();
   const errors = [];
@@ -81,6 +81,42 @@ function checkDrive(server, files) {
   assert(log.slice(1).every((r) => r[3] === 'budi.siswa@gmail.com' && r[1] === 'Kelas 5A' && /^https:\/\/drive/.test(r[8])));
 }
 
+async function makeJpeg(page, w, h) {
+  const b64 = await page.evaluate(async ([w, h]) => {
+    const c = document.createElement('canvas');
+    c.width = w; c.height = h;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(w, h);
+    let seed = 7;
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      const x = (i / 4) % w, y = Math.floor(i / 4 / w);
+      img.data[i] = (x * 255 / w + (seed & 63)) & 255;
+      img.data[i + 1] = (y * 255 / h + ((seed >> 6) & 63)) & 255;
+      img.data[i + 2] = ((seed >> 12) & 255);
+      img.data[i + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0);
+    const blob = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.97));
+    const buf = new Uint8Array(await blob.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode.apply(null, buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  }, [w, h]);
+  return Buffer.from(b64, 'base64');
+}
+
+function jpegSize(buf) {
+  let i = 2;
+  while (i < buf.length) {
+    const marker = buf[i + 1];
+    const len = buf.readUInt16BE(i + 2);
+    if (marker >= 0xc0 && marker <= 0xc3) return { h: buf.readUInt16BE(i + 5), w: buf.readUInt16BE(i + 7) };
+    i += 2 + len;
+  }
+  return null;
+}
+
 const PHOTO = { name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: rand(300 * 1024) };
 const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1024 * 1024 + 12345) };
 
@@ -110,6 +146,67 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     await loginAndUpload(page, server, [VIDEO]);
     await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
     checkDrive(server, [VIDEO]);
+  });
+
+  await scenario('foto besar dikompres, video terlalu besar ditolak', { maxFileMb: 5 }, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    const big = await makeJpeg(page, 4032, 3024);
+    assert(big.length > 5 * 1024 * 1024, 'foto uji harus > batas 5 MB, ukuran: ' + big.length);
+    await page.click('#fake-google');
+    await page.setInputFiles('input[multiple]', [{ name: 'FOTO_BESAR.JPG', mimeType: 'image/jpeg', buffer: big }, VIDEO]);
+    await page.getByText('Ukuran file melebihi batas 5 MB.').waitFor();
+    await page.getByText('1 dari 2 file tersimpan, 1 gagal.').waitFor({ timeout: 60000 });
+    assert.strictEqual(server.drive.files.length, 1);
+    const saved = server.drive.files[0];
+    assert(/_FOTO_BESAR\.jpg$/.test(saved.name), 'nama file: ' + saved.name);
+    assert.strictEqual(saved.mime, 'image/jpeg');
+    assert(saved.data.length < big.length, 'foto lebih kecil setelah kompres');
+    const dim = jpegSize(saved.data);
+    assert.strictEqual(Math.max(dim.w, dim.h), 2560, 'sisi terpanjang 2560 px: ' + JSON.stringify(dim));
+    assert.strictEqual(dim.w, 2560);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'kompres.png') });
+  });
+
+  await scenario('kompres dimatikan → foto asli utuh', {}, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    const big = await makeJpeg(page, 2000, 1500);
+    await page.click('#fake-google');
+    await page.uncheck('#compress');
+    const photo = { name: 'ASLI.jpg', mimeType: 'image/jpeg', buffer: big };
+    await page.setInputFiles('input[multiple]', [photo]);
+    await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    checkDrive(server, [photo]);
+    await page.reload();
+    assert.strictEqual(await page.isChecked('#compress'), false, 'pilihan kompres diingat');
+  });
+
+  await scenario('internet mati di tengah upload → lanjut saat online', { direct: false }, async (page, server) => {
+    await loginAndUpload(page, server, [VIDEO]);
+    await page.locator('.item .state', { hasText: /^[1-9]\d?%$/ }).waitFor({ timeout: 30000 });
+    await page.context().setOffline(true);
+    await page.getByText('Tidak ada internet.').waitFor();
+    await page.getByText('Menunggu internet…').waitFor({ timeout: 30000 });
+    await page.waitForTimeout(1500);
+    await page.context().setOffline(false);
+    await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    checkDrive(server, [VIDEO]);
+  });
+
+  await scenario('PWA: manifest, service worker, kelas terakhir diingat', {}, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.getByRole('heading', { name: 'Kelas 5A' }).waitFor();
+    const manifest = await page.evaluate(async () => (await fetch(document.querySelector('link[rel=manifest]').href)).json());
+    assert.strictEqual(manifest.display, 'standalone');
+    assert(manifest.icons.some((i) => i.sizes === '512x512'));
+    for (const icon of manifest.icons) {
+      const r = await page.request.get(server.siteOrigin + '/' + icon.src);
+      assert.strictEqual(r.status(), 200, icon.src);
+    }
+    const sw = await page.evaluate(async () => !!(await navigator.serviceWorker.ready).active);
+    assert(sw, 'service worker aktif');
+    await page.goto(server.siteOrigin + '/');
+    await page.getByRole('heading', { name: 'Kelas 5A' }).waitFor();
+    assert(page.url().includes('?k=' + server.classCode()), 'URL berisi kode kelas terakhir');
   });
 
   await scenario('file selain foto/video ditolak', {}, async (page, server) => {
