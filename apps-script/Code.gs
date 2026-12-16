@@ -10,7 +10,7 @@
 
 var CONFIG = {
   // OAuth Client ID dari Google Cloud Console (sama dengan docs/config.js).
-  CLIENT_ID: 'GANTI_DENGAN_CLIENT_ID.apps.googleusercontent.com',
+  CLIENT_ID: '45265975568-meg5p35qfpugrme07h2i4l888eml93o2.apps.googleusercontent.com',
 
   // Alamat website di GitHub Pages (dipakai untuk membuat link QR).
   SITE_URL: 'https://hawreirei.github.io/SLC/',
