@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f5fbf">
+  <title>SLC Upload</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="config.js"></script>
+  <script src="app.js" defer></script>
+  <script src="https://accounts.google.com/gsi/client" async></script>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand">
+      <span class="logo" aria-hidden="true">⬆</span>
+      <span>SLC Upload</span>
+    </header>
+
+    <section id="inapp" class="notice warn" hidden>
+      <strong>Buka di Chrome atau Safari.</strong>
+      <p>Login Google tidak bisa dilakukan dari dalam aplikasi ini (WhatsApp/Instagram/dll).</p>
+      <div class="row">
+        <a id="open-chrome" class="btn small" hidden>Buka di Chrome</a>
+        <button id="copy-link" class="btn small ghost" type="button">Salin link</button>
+      </div>
+    </section>
+
+    <section class="card class-card">
+      <p class="muted">Upload foto &amp; video ke</p>
+      <h1 id="class-name">Memuat…</h1>
+    </section>
+
+    <section id="msg" class="notice error" hidden></section>
+
+    <section id="login" class="card center" hidden>
+      <p id="login-text">Masuk dengan akun Gmail kamu untuk mulai upload.</p>
+      <div id="g-btn" class="g-btn"></div>
+    </section>
+
+    <section id="app" hidden>
+      <div class="card user">
+        <img id="user-pic" alt="" referrerpolicy="no-referrer">
+        <div class="user-info">
+          <strong id="user-name"></strong>
+          <span id="user-email" class="muted"></span>
+        </div>
+        <button id="logout" class="btn small ghost" type="button">Ganti akun</button>
+      </div>
+
+      <div class="pickers">
+        <label class="pick">
+          <input type="file" accept="image/*" capture="environment" data-picker>
+          <span class="ico" aria-hidden="true">📷</span><span>Ambil Foto</span>
+        </label>
+        <label class="pick">
+          <input type="file" accept="video/*" capture="environment" data-picker>
+          <span class="ico" aria-hidden="true">🎥</span><span>Rekam Video</span>
+        </label>
+        <label class="pick wide">
+          <input type="file" accept="image/*,video/*" multiple data-picker>
+          <span class="ico" aria-hidden="true">🖼️</span><span>Pilih dari Galeri</span>
+        </label>
+      </div>
+
+      <p id="summary" class="summary" hidden></p>
+      <ul id="queue" class="queue"></ul>
+    </section>
+
+    <footer class="foot muted">
+      File tersimpan di Google Drive kelas. Jangan tutup halaman ini sampai upload selesai.
+    </footer>
+  </main>
+</body>
+</html>

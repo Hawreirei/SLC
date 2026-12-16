@@ -1,6 +1,6 @@
 # Planning: Scan Barcode Kelas → Upload Foto/Video ke Google Drive
 
-Status: **v2, disesuaikan dengan jawaban** (menunggu persetujuan untuk mulai coding)
+Status: **v2, Tahap 1 sudah dikerjakan** (lihat README.md untuk panduan setup)
 
 ## 1. Keputusan yang Sudah Disepakati
 
@@ -11,7 +11,7 @@ Status: **v2, disesuaikan dengan jawaban** (menunggu persetujuan untuk mulai cod
 | Yang scan | Pengguna, dengan **HP masing-masing** |
 | Akun admin | **Gmail biasa** (bukan Workspace) |
 | Yang boleh upload | **Siapa saja yang bisa scan QR**, asal login Gmail |
-| Drive tujuan | **Drive pusat milik admin** (rekomendasi v1, belum dibantah). File semua murid terkumpul di satu tempat |
+| Drive tujuan | **Folder Drive admin** `17UcgYFt1pJ4kFhw2nQYBdVjXBIbCDU6F`. File semua murid terkumpul di satu tempat |
 
 ## 2. Alur Pengguna
 
@@ -106,10 +106,10 @@ Tab **`Log`** terisi otomatis: waktu, kelas, email, nama, nama file, ukuran, lin
 - [ ] Isi `docs/config.js`, lalu aktifkan GitHub Pages dari folder `/docs`
 
 **Tahap 1: MVP (± 2 hari coding)**
-- [ ] Halaman upload: baca kode kelas dari link, tampilkan nama kelas, tombol login
-- [ ] Pilih/ambil foto & video (multi-file), upload ber-chunk dengan progress bar
-- [ ] Apps Script: `getClass`, `startUpload`, `uploadChunk`, `finishUpload`, verifikasi token, folder otomatis, log ke Sheet
-- [ ] Generator QR siap cetak (`qr.html`)
+- [x] Halaman upload: baca kode kelas dari link, tampilkan nama kelas, tombol login
+- [x] Pilih/ambil foto & video (multi-file), upload ber-chunk dengan progress bar
+- [x] Apps Script: `getClass`, `startUpload`, `uploadChunk`, `finishUpload`, verifikasi token, folder otomatis, log ke Sheet
+- [x] Generator QR siap cetak (`qr.html`)
 
 **Tahap 2: Penyempurnaan (± 1–2 hari)**
 - [ ] Retry otomatis dan lanjut upload setelah sinyal putus

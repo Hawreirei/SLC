@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cetak QR Kelas · SLC Upload</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="vendor/qrcode.js"></script>
+  <style>
+    .wrap { max-width: 960px; }
+    textarea, input[type=text] {
+      width: 100%; font: inherit; padding: 10px 12px; border: 1px solid var(--line);
+      border-radius: 10px; background: #fff;
+    }
+    textarea { min-height: 140px; font-family: ui-monospace, Menlo, monospace; font-size: .9rem; }
+    label { display: block; font-weight: 600; margin: 10px 0 6px; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 16px; }
+    .qr-card {
+      background: #fff; border: 2px dashed #c7cdd8; border-radius: 16px; padding: 18px;
+      text-align: center; break-inside: avoid; page-break-inside: avoid;
+    }
+    .qr-card .t { font-size: .85rem; color: var(--muted); margin: 0; }
+    .qr-card h2 { margin: 2px 0 10px; font-size: 1.5rem; }
+    .qr-card svg { width: 100%; max-width: 220px; height: auto; }
+    .qr-card .how { font-size: .9rem; margin: 8px 0 4px; }
+    .qr-card .url { font-size: .7rem; color: var(--muted); word-break: break-all; margin: 0; }
+    @media print {
+      body { background: #fff; }
+      .no-print { display: none !important; }
+      .wrap { max-width: none; padding: 0; }
+      .cards { grid-template-columns: repeat(2, 1fr); gap: 10mm; }
+    }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <header class="brand no-print">
+      <span class="logo" aria-hidden="true">⬆</span><span>SLC Upload · Cetak QR Kelas</span>
+    </header>
+
+    <section class="card no-print">
+      <p class="muted" style="margin-top:0">
+        Di Google Sheet admin (tab <b>Kelas</b>), blok kolom <b>Kode</b> dan <b>Nama Kelas</b>, salin, lalu tempel di bawah.
+        Satu baris untuk satu kelas. Format manual juga bisa: <code>KODE, Nama Kelas</code>.
+      </p>
+      <label for="rows">Daftar kelas</label>
+      <textarea id="rows" placeholder="5A-K7QX2M	Kelas 5A&#10;6B-M3KDPA	Kelas 6B"></textarea>
+      <label for="base">Alamat website</label>
+      <input id="base" type="text">
+      <div class="row" style="margin-top:12px">
+        <button id="make" class="btn" type="button">Buat QR</button>
+        <button id="print" class="btn ghost" type="button" disabled>Cetak / Simpan PDF</button>
+      </div>
+    </section>
+
+    <section id="cards" class="cards"></section>
+  </main>
+
+  <script>
+    (function () {
+      var base = document.getElementById('base');
+      var rows = document.getElementById('rows');
+      var cards = document.getElementById('cards');
+      var printBtn = document.getElementById('print');
+      base.value = location.origin + location.pathname.replace(/qr\.html$/, '');
+
+      document.getElementById('make').onclick = make;
+      printBtn.onclick = function () { window.print(); };
+
+      function make() {
+        cards.innerHTML = '';
+        var root = base.value.trim().replace(/\/?$/, '/');
+        var lines = rows.value.split(/\r?\n/);
+        var count = 0;
+        lines.forEach(function (line) {
+          var parts = line.split(/\t|,|;/).map(function (s) { return s.trim(); });
+          var code = (parts[0] || '').toUpperCase();
+          var name = parts.slice(1).filter(Boolean)[0] || '';
+          if (!code || /^KODE$/i.test(code)) return;
+          var url = root + '?k=' + encodeURIComponent(code);
+          var qr = qrcode(0, 'M');
+          qr.addData(url);
+          qr.make();
+          var card = document.createElement('div');
+          card.className = 'qr-card';
+          card.innerHTML = '<p class="t">Upload foto &amp; video</p><h2></h2>' + qr.createSvgTag(6, 2) +
+            '<p class="how">Scan dengan kamera HP, lalu login Gmail.</p><p class="url"></p>';
+          card.querySelector('h2').textContent = name || code;
+          card.querySelector('.url').textContent = url;
+          cards.appendChild(card);
+          count++;
+        });
+        printBtn.disabled = count === 0;
+        if (!count) cards.innerHTML = '<p class="muted">Belum ada baris yang valid.</p>';
+      }
+    })();
+  </script>
+</body>
+</html>
