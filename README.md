@@ -88,7 +88,9 @@ Rencana lengkap ada di [PLANNING.md](PLANNING.md).
 
 ## Fitur untuk Pengguna
 
-- **Ambil Foto / Rekam Video / Pilih dari Galeri**, bisa banyak file sekaligus, dengan progress bar per file.
+- **Kamera di dalam halaman (Ambil Foto / Rekam Video)**: foto dan video diambil langsung di halaman, **tidak disimpan di galeri HP**, dan hanya ada di memori sampai terkirim ke Drive. Bisa ganti kamera depan/belakang, berpindah FOTO/VIDEO, dan memotret beberapa kali sebelum menekan **Selesai**. Durasi video maksimal 5 menit (`MAX_VIDEO_SEC`), kualitas ± 19 MB per menit (`VIDEO_BITRATE`). Jika browser tidak mendukung atau izin kamera ditolak, tersedia tombol **Pakai kamera bawaan HP**, yang mungkin ikut menyimpan salinan di galeri.
+  > Karena foto/video dari kamera belum tersimpan di mana pun, upload dulu sebelum menutup halaman. Halaman akan memperingatkan bila masih ada yang belum terupload.
+- **Pilih dari Galeri**: bisa banyak file sekaligus, dengan progress bar per file.
 - **Ganti nama sebelum upload**: setelah memilih file, setiap file muncul dengan kolom nama yang bisa diubah. Isian **"Nama untuk semua"** memberi nama berurutan sekaligus (misalnya *Upacara Senin 1, 2, 3…*), dan tombol ✕ menghapus file yang salah pilih. Upload baru berjalan setelah tombol **⬆ Upload** ditekan. Ekstensi file (.jpg/.mp4) tidak bisa diubah, dan karakter terlarang (`/ \ : * ? " < > |`) dibuang otomatis. Di Drive, nama file persis seperti yang diketik. Kalau nama itu sudah ada di folder, otomatis ditambah *(2)*, *(3)*, dan seterusnya, supaya tidak tertimpa atau tertukar.
 - **Kompres foto otomatis** (bisa dimatikan pengguna): foto JPG/PNG/WebP di atas 500 KB diperkecil ke sisi terpanjang 2560 px. Biasanya 4–10 MB menjadi ± 1–2 MB, tetap tajam untuk dilihat dan dicetak. Video tidak dikompres.
   > Foto hasil kompres tidak membawa data EXIF (lokasi, tanggal kamera). Jika data itu dibutuhkan, ubah `COMPRESS_PHOTOS: false` di `docs/config.js`.

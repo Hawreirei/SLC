@@ -38,7 +38,24 @@
     drafts: $('drafts'),
     bulkName: $('bulk-name'),
     bulkApply: $('bulk-apply'),
-    uploadAll: $('upload-all')
+    uploadAll: $('upload-all'),
+    camWarn: $('cam-warn'),
+    openPhoto: $('open-photo'),
+    openVideo: $('open-video'),
+    nativePhoto: $('native-photo'),
+    nativeVideo: $('native-video'),
+    cam: $('cam'),
+    camVideo: $('cam-video'),
+    camFlash: $('cam-flash'),
+    camClose: $('cam-close'),
+    camFlip: $('cam-flip'),
+    camTimer: $('cam-timer'),
+    camError: $('cam-error'),
+    camErrorText: $('cam-error-text'),
+    camNative: $('cam-native'),
+    camThumb: $('cam-thumb'),
+    camShutter: $('cam-shutter'),
+    camDone: $('cam-done')
   };
 
   var state = {
@@ -65,6 +82,7 @@
   function init() {
     detectInAppBrowser();
     bindPickers();
+    bindCamera();
     setupPwa();
     el.compress.checked = state.compress;
     el.compress.addEventListener('change', function () {
@@ -243,6 +261,260 @@
   // Ganti nama sebelum upload
   // -------------------------------------------------------------------------
 
+  // -------------------------------------------------------------------------
+  // Kamera di dalam halaman: hasil hanya ada di memori, tidak masuk galeri HP
+  // -------------------------------------------------------------------------
+
+  var cam = { stream: null, facing: 'environment', mode: 'photo', recorder: null, chunks: [], startedAt: 0, timer: null, count: 0, busy: false };
+  var MAX_VIDEO_SEC = CFG.MAX_VIDEO_SEC || 300;
+
+  function cameraSupported() {
+    return !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+  }
+
+  function bindCamera() {
+    el.openPhoto.addEventListener('click', function () { openCamera('photo'); });
+    el.openVideo.addEventListener('click', function () { openCamera('video'); });
+    el.camClose.addEventListener('click', closeCamera);
+    el.camDone.addEventListener('click', closeCamera);
+    el.camFlip.addEventListener('click', function () {
+      cam.facing = cam.facing === 'environment' ? 'user' : 'environment';
+      startStream();
+    });
+    el.camShutter.addEventListener('click', shutter);
+    el.camNative.addEventListener('click', function () {
+      var mode = cam.mode;
+      closeCamera();
+      (mode === 'video' ? el.nativeVideo : el.nativePhoto).click();
+    });
+    Array.prototype.forEach.call(el.cam.querySelectorAll('[data-mode]'), function (b) {
+      b.addEventListener('click', function () { setCamMode(b.getAttribute('data-mode')); });
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (el.cam.hidden) return;
+      if (document.hidden) {
+        if (cam.recorder) stopRecording();
+        stopStream();
+      } else {
+        startStream();
+      }
+    });
+  }
+
+  function openCamera(mode) {
+    var needsRecorder = mode === 'video' && !window.MediaRecorder;
+    if (!cameraSupported() || needsRecorder) {
+      return (mode === 'video' ? el.nativeVideo : el.nativePhoto).click();
+    }
+    cam.count = 0;
+    el.camThumb.className = 'cam-thumb';
+    el.camThumb.innerHTML = '';
+    el.cam.hidden = false;
+    document.body.classList.add('cam-open');
+    setCamMode(mode, true);
+    startStream();
+  }
+
+  function setCamMode(mode, initial) {
+    if (cam.recorder) return;
+    var changed = cam.mode !== mode;
+    cam.mode = mode;
+    el.cam.setAttribute('data-mode', mode);
+    el.camShutter.setAttribute('aria-label', mode === 'video' ? 'Mulai rekam' : 'Ambil foto');
+    Array.prototype.forEach.call(el.cam.querySelectorAll('[data-mode]'), function (b) {
+      var on = b.getAttribute('data-mode') === mode;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+    // mode video butuh mikrofon → minta ulang stream bila perlu
+    if (!initial && changed && cam.stream) {
+      var hasAudio = cam.stream.getAudioTracks().length > 0;
+      if ((mode === 'video') !== hasAudio) startStream();
+    }
+  }
+
+  async function startStream() {
+    stopStream();
+    el.camError.hidden = true;
+    var wantAudio = cam.mode === 'video';
+    var video = { facingMode: { ideal: cam.facing }, width: { ideal: 1920 }, height: { ideal: 1080 } };
+    try {
+      try {
+        cam.stream = await navigator.mediaDevices.getUserMedia({ video: video, audio: wantAudio });
+      } catch (err) {
+        if (!wantAudio || err.name !== 'NotAllowedError' && err.name !== 'NotFoundError') throw err;
+        cam.stream = await navigator.mediaDevices.getUserMedia({ video: video, audio: false }); // tanpa suara
+      }
+      if (el.cam.hidden) return stopStream();
+      el.camVideo.srcObject = cam.stream;
+      el.camVideo.classList.toggle('mirror', cam.facing === 'user');
+      await el.camVideo.play().catch(function () {});
+    } catch (err) {
+      console.warn('[SLC] kamera', err);
+      el.camErrorText.textContent = err && err.name === 'NotAllowedError'
+        ? 'Izin kamera ditolak. Izinkan akses kamera untuk situs ini di pengaturan browser, lalu coba lagi.'
+        : 'Kamera tidak bisa dibuka di browser ini.';
+      el.camError.hidden = false;
+    }
+  }
+
+  function stopStream() {
+    if (cam.stream) cam.stream.getTracks().forEach(function (t) { t.stop(); });
+    cam.stream = null;
+    el.camVideo.srcObject = null;
+  }
+
+  async function closeCamera() {
+    if (cam.recorder) await stopRecording();
+    stopStream();
+    el.cam.hidden = true;
+    document.body.classList.remove('cam-open');
+    if (cam.count) el.drafts.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function shutter() {
+    if (!cam.stream || cam.busy) return;
+    if (cam.mode === 'photo') return takePhoto();
+    if (cam.recorder) stopRecording();
+    else startRecording();
+  }
+
+  async function takePhoto() {
+    cam.busy = true;
+    try {
+      var blob = null;
+      var track = cam.stream.getVideoTracks()[0];
+      if (window.ImageCapture && cam.facing === 'environment') {
+        try {
+          blob = await Promise.race([
+            new ImageCapture(track).takePhoto(),
+            new Promise(function (_, rej) { setTimeout(function () { rej(new Error('timeout')); }, 4000); })
+          ]);
+        } catch (e) { blob = null; }
+      }
+      if (!blob) {
+        var v = el.camVideo;
+        if (!v.videoWidth) return;
+        var c = document.createElement('canvas');
+        c.width = v.videoWidth;
+        c.height = v.videoHeight;
+        c.getContext('2d').drawImage(v, 0, 0);
+        blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); });
+      }
+      if (blob && blob.type !== 'image/jpeg') blob = await toJpeg(blob); // sebagian HP mengembalikan PNG
+      if (!blob) return;
+      flash();
+      addCaptured(new File([blob], 'Foto ' + stamp() + '.jpg', { type: 'image/jpeg', lastModified: Date.now() }));
+    } finally {
+      cam.busy = false;
+    }
+  }
+
+  async function toJpeg(blob) {
+    try {
+      var img = await decodeImage(blob);
+      var c = document.createElement('canvas');
+      c.width = img.width;
+      c.height = img.height;
+      c.getContext('2d').drawImage(img, 0, 0);
+      if (img.close) img.close();
+      return await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); });
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pickVideoType() {
+    var types = ['video/mp4;codecs=avc1.42E01E,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+    for (var i = 0; i < types.length; i++) {
+      if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(types[i])) return types[i];
+    }
+    return '';
+  }
+
+  function startRecording() {
+    var type = pickVideoType();
+    var opts = { videoBitsPerSecond: CFG.VIDEO_BITRATE || 2500000 };
+    if (type) opts.mimeType = type;
+    var rec;
+    try {
+      rec = new MediaRecorder(cam.stream, opts);
+    } catch (e) {
+      rec = new MediaRecorder(cam.stream);
+    }
+    cam.chunks = [];
+    rec.ondataavailable = function (e) { if (e.data && e.data.size) cam.chunks.push(e.data); };
+    rec.start(1000);
+    cam.recorder = rec;
+    cam.startedAt = Date.now();
+    el.cam.classList.add('recording');
+    el.camShutter.setAttribute('aria-label', 'Berhenti rekam');
+    setRecordingControls(true);
+    tick();
+    cam.timer = setInterval(tick, 500);
+  }
+
+  function stopRecording() {
+    var rec = cam.recorder;
+    if (!rec) return Promise.resolve();
+    cam.recorder = null;
+    clearInterval(cam.timer);
+    el.cam.classList.remove('recording');
+    el.camShutter.setAttribute('aria-label', 'Mulai rekam');
+    setRecordingControls(false);
+    return new Promise(function (resolve) {
+      rec.onstop = function () {
+        var type = (rec.mimeType || 'video/webm').split(';')[0];
+        var blob = new Blob(cam.chunks, { type: type });
+        cam.chunks = [];
+        if (blob.size) {
+          var ext = /mp4/.test(type) ? '.mp4' : '.webm';
+          addCaptured(new File([blob], 'Video ' + stamp() + ext, { type: type, lastModified: Date.now() }));
+        }
+        resolve();
+      };
+      if (rec.state !== 'inactive') rec.stop();
+      else rec.onstop();
+    });
+  }
+
+  function setRecordingControls(recording) {
+    el.camTimer.hidden = !recording;
+    el.camFlip.disabled = recording;
+    el.camDone.disabled = recording;
+    Array.prototype.forEach.call(el.cam.querySelectorAll('[data-mode]'), function (b) { b.disabled = recording; });
+  }
+
+  function tick() {
+    var sec = Math.floor((Date.now() - cam.startedAt) / 1000);
+    var fmt = function (s) { return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2); };
+    el.camTimer.textContent = fmt(sec) + ' / ' + fmt(MAX_VIDEO_SEC);
+    if (sec >= MAX_VIDEO_SEC) stopRecording();
+  }
+
+  function addCaptured(file) {
+    file.fromCamera = true;
+    cam.count++;
+    el.camThumb.className = 'cam-thumb has';
+    el.camThumb.style.backgroundImage = /^image\//.test(file.type) ? 'url("' + URL.createObjectURL(file) + '")' : '';
+    el.camThumb.textContent = /^image\//.test(file.type) ? '' : '🎥';
+    var badge = document.createElement('b');
+    badge.textContent = cam.count;
+    el.camThumb.appendChild(badge);
+    addFiles([file]);
+  }
+
+  function flash() {
+    el.camFlash.classList.add('on');
+    setTimeout(function () { el.camFlash.classList.remove('on'); }, 60);
+  }
+
+  function stamp() {
+    var d = new Date();
+    var p = function (n) { return ('0' + n).slice(-2); };
+    return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + '.' + p(d.getMinutes()) + '.' + p(d.getSeconds());
+  }
+
   function draftItems() {
     return state.items.filter(function (it) { return it.status === 'draft'; });
   }
@@ -250,6 +522,7 @@
   function updateDrafts() {
     var n = draftItems().length;
     el.drafts.hidden = n === 0;
+    el.camWarn.hidden = !draftItems().some(function (it) { return it.file.fromCamera; });
     el.uploadAll.textContent = '⬆ Upload ' + n + ' file';
   }
 

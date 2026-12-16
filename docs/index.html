@@ -57,14 +57,15 @@
       </div>
 
       <div class="pickers">
-        <label class="pick">
-          <input type="file" accept="image/*" capture="environment" data-picker>
+        <button id="open-photo" class="pick" type="button">
           <span class="ico" aria-hidden="true">📷</span><span>Ambil Foto</span>
-        </label>
-        <label class="pick">
-          <input type="file" accept="video/*" capture="environment" data-picker>
+        </button>
+        <button id="open-video" class="pick" type="button">
           <span class="ico" aria-hidden="true">🎥</span><span>Rekam Video</span>
-        </label>
+        </button>
+        <!-- cadangan bila kamera di dalam halaman tidak didukung browser -->
+        <input id="native-photo" type="file" accept="image/*" capture="environment" data-picker hidden>
+        <input id="native-video" type="file" accept="video/*" capture="environment" data-picker hidden>
         <label class="pick wide">
           <input type="file" accept="image/*,video/*" multiple data-picker>
           <span class="ico" aria-hidden="true">🖼️</span><span>Pilih dari Galeri</span>
@@ -83,10 +84,38 @@
           <button id="bulk-apply" class="btn small ghost" type="button">Terapkan</button>
         </div>
         <button id="upload-all" class="btn block" type="button">⬆ Upload</button>
+        <p id="cam-warn" class="cam-warn" hidden>Foto/video dari kamera belum tersimpan di mana pun. Upload sebelum menutup halaman.</p>
       </div>
 
       <p id="summary" class="summary" hidden></p>
       <ul id="queue" class="queue"></ul>
+    </section>
+
+    <section id="cam" class="cam" hidden aria-label="Kamera">
+      <video id="cam-video" playsinline muted autoplay></video>
+      <div id="cam-flash" class="cam-flash"></div>
+      <div class="cam-top">
+        <button id="cam-close" class="cam-btn" type="button" aria-label="Tutup kamera">✕</button>
+        <span id="cam-timer" class="cam-timer" hidden>00:00</span>
+        <button id="cam-flip" class="cam-btn" type="button" aria-label="Ganti kamera depan/belakang">⟲</button>
+      </div>
+      <div id="cam-error" class="cam-error" hidden>
+        <p id="cam-error-text"></p>
+        <button id="cam-native" class="btn" type="button">Pakai kamera bawaan HP</button>
+        <p class="cam-small">Catatan: kamera bawaan HP mungkin ikut menyimpan salinan di galeri.</p>
+      </div>
+      <div class="cam-bottom">
+        <div class="cam-modes" role="tablist">
+          <button type="button" data-mode="photo" role="tab">FOTO</button>
+          <button type="button" data-mode="video" role="tab">VIDEO</button>
+        </div>
+        <div class="cam-controls">
+          <div id="cam-thumb" class="cam-thumb" aria-live="polite"></div>
+          <button id="cam-shutter" class="shutter" type="button" aria-label="Ambil foto"></button>
+          <button id="cam-done" class="cam-done" type="button">Selesai</button>
+        </div>
+        <p class="cam-small">Hasil kamera ini <b>tidak disimpan di galeri HP</b>, langsung dikirim ke Drive.</p>
+      </div>
     </section>
 
     <footer class="foot muted">

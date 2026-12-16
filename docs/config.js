@@ -13,5 +13,9 @@ window.SLC_CONFIG = {
   // Kompres foto sebelum upload (hemat kuota Drive). Pengguna tetap bisa mematikannya.
   COMPRESS_PHOTOS: true,
   PHOTO_MAX_PX: 2560,   // sisi terpanjang foto setelah dikompres
-  PHOTO_QUALITY: 0.85   // kualitas JPEG (0–1)
+  PHOTO_QUALITY: 0.85,  // kualitas JPEG (0–1)
+
+  // Kamera di dalam halaman (hasil tidak tersimpan di galeri HP).
+  MAX_VIDEO_SEC: 300,        // batas durasi rekam per video (detik)
+  VIDEO_BITRATE: 2500000     // ± 19 MB per menit; turunkan untuk menghemat kuota
 };

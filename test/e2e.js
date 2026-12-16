@@ -34,7 +34,7 @@ const rand = (n) => crypto.randomBytes(n);
 
 async function scenario(name, serverOpts, fn) {
   const server = await start(Object.assign({ port: 8100, drivePort: 8101 }, serverOpts));
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   const context = await browser.newContext(Object.assign({}, devices[process.env.DEVICE || 'Pixel 7']));
   await context.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS_STUB }));
   const page = await context.newPage();
@@ -263,6 +263,67 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     assert(usr, 'folder kelas/email dibuat');
     assert.match(server.drive.files[0].name, /^\d{8}_\d{6}_IMG_0001\.jpg$/);
     assert.strictEqual(server.drive.files[0].parent, usr.id);
+  });
+
+  await scenario('kamera di dalam halaman: foto & video langsung ke Drive', {}, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    await page.click('#open-photo');
+    await page.waitForFunction(() => document.getElementById('cam-video').videoWidth > 0);
+    await page.click('#cam-shutter');
+    await page.locator('#cam-thumb b', { hasText: '1' }).waitFor();
+    await page.click('#cam-shutter');
+    await page.locator('#cam-thumb b', { hasText: '2' }).waitFor();
+    await page.click('#cam [data-mode=video]');
+    await page.waitForFunction(() => { const v = document.getElementById('cam-video'); return v.srcObject && v.srcObject.getAudioTracks().length > 0 && v.videoWidth > 0; });
+    await page.click('#cam-shutter');
+    await page.locator('#cam-timer', { hasText: /^00:0\d \/ 05:00$/ }).waitFor();
+    assert(await page.isDisabled('#cam-done'), 'tombol Selesai dikunci saat merekam');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'kamera.png') });
+    await page.waitForTimeout(2500);
+    await page.click('#cam-shutter');
+    await page.locator('#cam-thumb b', { hasText: '3' }).waitFor();
+    await page.click('#cam-done');
+    await page.locator('#cam').waitFor({ state: 'hidden' });
+    assert.strictEqual(await page.evaluate(() => document.getElementById('cam-video').srcObject), null, 'kamera dimatikan');
+    await page.getByRole('button', { name: '⬆ Upload 3 file' }).waitFor();
+    assert(await page.isVisible('#cam-warn'), 'peringatan file kamera belum tersimpan');
+    const names = await page.$$eval('.item.draft .rename input', (els) => els.map((e) => e.value));
+    assert.strictEqual(names.filter((n) => /^Foto \d{4}-\d\d-\d\d \d\d\.\d\d\.\d\d$/.test(n)).length, 2, JSON.stringify(names));
+    assert.strictEqual(names.filter((n) => /^Video /.test(n)).length, 1, JSON.stringify(names));
+    await page.click('#upload-all');
+    await page.getByText('✅ 3 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    const photos = server.drive.files.filter((f) => f.mime === 'image/jpeg');
+    const videos = server.drive.files.filter((f) => /^video\/(webm|mp4)$/.test(f.mime));
+    assert.strictEqual(photos.length, 2);
+    assert(photos.every((f) => f.data[0] === 0xff && f.data[1] === 0xd8 && /^Foto .*\.jpg$/.test(f.name)), 'foto JPEG valid: ' + photos.map((f) => f.name + ' ' + f.data.slice(0, 4).toString('hex')).join(', '));
+    assert.strictEqual(videos.length, 1);
+    assert(videos[0].data.length > 10000 && /^Video .*\.(webm|mp4)$/.test(videos[0].name), 'video terekam: ' + videos[0].name + ' ' + videos[0].data.length);
+    assert(server.drive.files.every((f) => f.parent === ROOT_ID));
+  });
+
+  await scenario('izin kamera ditolak → tawarkan kamera bawaan HP', {}, async (page, server) => {
+    await page.addInitScript(() => {
+      navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('denied', 'NotAllowedError'));
+    });
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    await page.click('#open-photo');
+    await page.getByText('Izin kamera ditolak.', { exact: false }).waitFor();
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#cam-native')]);
+    await chooser.setFiles(PHOTO);
+    await page.getByRole('button', { name: '⬆ Upload 1 file' }).waitFor();
+    assert(await page.isHidden('#cam'));
+  });
+
+  await scenario('browser tanpa dukungan kamera → langsung kamera bawaan HP', {}, async (page, server) => {
+    await page.addInitScript(() => { Object.defineProperty(navigator, 'mediaDevices', { value: undefined }); });
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    const [chooser] = await Promise.all([page.waitForEvent('filechooser'), page.click('#open-video')]);
+    await chooser.setFiles(VIDEO);
+    await page.getByRole('button', { name: '⬆ Upload 1 file' }).waitFor();
+    assert(await page.isHidden('#cam'));
   });
 
   await scenario('file selain foto/video ditolak', {}, async (page, server) => {

@@ -1,7 +1,7 @@
 /* Service worker SLC Upload: menyimpan tampilan aplikasi agar cepat dibuka & bisa di-install.
  * Strategi network-first: selalu ambil versi terbaru bila online, pakai cache bila offline.
  * Hanya menangani GET ke situs ini; upload & login Google tidak disentuh. */
-var CACHE = 'slc-upload-v3';
+var CACHE = 'slc-upload-v4';
 var ASSETS = [
   './', './index.html', './app.js', './style.css', './config.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png'
