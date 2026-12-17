@@ -35,7 +35,7 @@ const rand = (n) => crypto.randomBytes(n);
 async function scenario(name, serverOpts, fn) {
   const server = await start(Object.assign({ port: 8100, drivePort: 8101 }, serverOpts));
   const browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
-  const context = await browser.newContext(Object.assign({}, devices[process.env.DEVICE || 'Pixel 7']));
+  const context = await browser.newContext(Object.assign({}, devices[serverOpts.device || process.env.DEVICE || 'Pixel 7']));
   await context.route('https://accounts.google.com/gsi/client', (r) => r.fulfill({ contentType: 'text/javascript', body: GIS_STUB }));
   const page = await context.newPage();
   const errors = [];
@@ -300,6 +300,75 @@ const VIDEO = { name: 'VID_0002.mp4', mimeType: 'video/mp4', buffer: rand(13 * 1
     assert.strictEqual(videos.length, 1);
     assert(videos[0].data.length > 10000 && /^Video .*\.(webm|mp4)$/.test(videos[0].name), 'video terekam: ' + videos[0].name + ' ' + videos[0].data.length);
     assert(server.drive.files.every((f) => f.parent === ROOT_ID));
+  });
+
+  const tilt = (page, landscape) => page.evaluate((l) => {
+    window.dispatchEvent(new DeviceOrientationEvent('deviceorientation', l ? { alpha: 0, beta: 0, gamma: -90 } : { alpha: 0, beta: 90, gamma: 0 }));
+  }, landscape);
+
+  async function videoSize(page, buf, mime) {
+    return page.evaluate(async ([b64, type]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const v = document.createElement('video');
+      v.muted = true;
+      v.src = URL.createObjectURL(new Blob([bytes], { type }));
+      await new Promise((r, j) => { v.onloadedmetadata = r; v.onerror = j; });
+      return { w: v.videoWidth, h: v.videoHeight };
+    }, [buf.toString('base64'), mime]);
+  }
+
+  async function shoot(page, n) {
+    await page.click('#cam-shutter');
+    await page.locator('#cam-thumb b', { hasText: String(n) }).waitFor();
+  }
+
+  await scenario('HP dimiringkan, layar terkunci portrait → foto & video jadi landscape', {}, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    await page.click('#open-photo');
+    await page.waitForFunction(() => document.getElementById('cam-video').videoWidth > 0);
+    const frame = await page.evaluate(() => { const v = document.getElementById('cam-video'); return { w: v.videoWidth, h: v.videoHeight }; });
+    await tilt(page, false);
+    await shoot(page, 1);
+    await tilt(page, true);
+    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('cam')).getPropertyValue('--rot').trim()), '90deg', 'ikon ikut berputar');
+    await shoot(page, 2);
+    await page.click('#cam [data-mode=video]');
+    await page.waitForFunction(() => { const v = document.getElementById('cam-video'); return v.srcObject && v.srcObject.getAudioTracks().length > 0 && v.videoWidth > 0; });
+    await page.click('#cam-shutter');
+    if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'kamera-miring.png') });
+    await page.waitForTimeout(2000);
+    await page.click('#cam-shutter');
+    await page.locator('#cam-thumb b', { hasText: '3' }).waitFor();
+    await page.click('#cam-done');
+    await page.click('#upload-all');
+    await page.getByText('✅ 3 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    const [p1, p2] = server.drive.files.filter((f) => f.mime === 'image/jpeg').map((f) => jpegSize(f.data));
+    assert.deepStrictEqual(p2, { w: p1.h, h: p1.w }, 'foto miring diputar: ' + JSON.stringify([p1, p2]));
+    const vid = server.drive.files.find((f) => /^video\//.test(f.mime));
+    const vs = await videoSize(page, vid.data, vid.mime);
+    assert.deepStrictEqual(vs, { w: frame.h, h: frame.w }, 'video miring diputar: ' + JSON.stringify([frame, vs]));
+  });
+
+  await scenario('layar ikut berputar (landscape) → tidak diputar dua kali', { device: 'Pixel 7 landscape' }, async (page, server) => {
+    await page.goto(server.siteOrigin + '/?k=' + server.classCode());
+    await page.click('#fake-google');
+    await page.click('#open-photo');
+    await page.waitForFunction(() => document.getElementById('cam-video').videoWidth > 0);
+    assert.strictEqual(await page.evaluate(() => screen.orientation.angle), 90);
+    await tilt(page, true);
+    assert.strictEqual(await page.evaluate(() => getComputedStyle(document.getElementById('cam')).getPropertyValue('--rot').trim()), '0deg');
+    const frame = await page.evaluate(() => { const v = document.getElementById('cam-video'); return { w: v.videoWidth, h: v.videoHeight }; });
+    await shoot(page, 1);
+    if (process.env.SHOT_DIR) await page.screenshot({ path: path.join(process.env.SHOT_DIR, 'kamera-landscape.png') });
+    const box = await page.locator('#cam-shutter').boundingBox();
+    const vp = page.viewportSize();
+    assert(box.x > vp.width * 0.6, 'tombol rana di sisi kanan saat landscape');
+    await page.click('#cam-done');
+    await page.click('#upload-all');
+    await page.getByText('✅ 1 file tersimpan ke Kelas 5A.').waitFor({ timeout: 60000 });
+    const p = jpegSize(server.drive.files[0].data);
+    assert.strictEqual(p.w > p.h, frame.w > frame.h, 'orientasi foto sama dengan gambar kamera');
   });
 
   await scenario('izin kamera ditolak → tawarkan kamera bawaan HP', {}, async (page, server) => {

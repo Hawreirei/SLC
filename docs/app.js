@@ -290,6 +290,9 @@
     Array.prototype.forEach.call(el.cam.querySelectorAll('[data-mode]'), function (b) {
       b.addEventListener('click', function () { setCamMode(b.getAttribute('data-mode')); });
     });
+    var onScreenTurn = function () { if (!el.cam.hidden) applyCamRotation(); };
+    if (screen.orientation && screen.orientation.addEventListener) screen.orientation.addEventListener('change', onScreenTurn);
+    window.addEventListener('orientationchange', onScreenTurn);
     document.addEventListener('visibilitychange', function () {
       if (el.cam.hidden) return;
       if (document.hidden) {
@@ -306,6 +309,8 @@
     if (!cameraSupported() || needsRecorder) {
       return (mode === 'video' ? el.nativeVideo : el.nativePhoto).click();
     }
+    startOrientation();
+    applyCamRotation();
     cam.count = 0;
     el.camThumb.className = 'cam-thumb';
     el.camThumb.innerHTML = '';
@@ -392,16 +397,16 @@
           ]);
         } catch (e) { blob = null; }
       }
+      var rot = frameRotation(); // HP dimiringkan tetapi layar tidak ikut berputar
       if (!blob) {
         var v = el.camVideo;
         if (!v.videoWidth) return;
         var c = document.createElement('canvas');
-        c.width = v.videoWidth;
-        c.height = v.videoHeight;
-        c.getContext('2d').drawImage(v, 0, 0);
+        drawRotated(c, v, v.videoWidth, v.videoHeight, rot);
         blob = await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); });
+      } else if (rot || blob.type !== 'image/jpeg') {
+        blob = await toJpeg(blob, rot); // putar, dan sebagian HP mengembalikan PNG
       }
-      if (blob && blob.type !== 'image/jpeg') blob = await toJpeg(blob); // sebagian HP mengembalikan PNG
       if (!blob) return;
       flash();
       addCaptured(new File([blob], 'Foto ' + stamp() + '.jpg', { type: 'image/jpeg', lastModified: Date.now() }));
@@ -410,13 +415,11 @@
     }
   }
 
-  async function toJpeg(blob) {
+  async function toJpeg(blob, rot) {
     try {
       var img = await decodeImage(blob);
       var c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
-      c.getContext('2d').drawImage(img, 0, 0);
+      drawRotated(c, img, img.width, img.height, rot || 0);
       if (img.close) img.close();
       return await new Promise(function (r) { c.toBlob(r, 'image/jpeg', 0.92); });
     } catch (e) {
@@ -436,11 +439,12 @@
     var type = pickVideoType();
     var opts = { videoBitsPerSecond: CFG.VIDEO_BITRATE || 2500000 };
     if (type) opts.mimeType = type;
+    var source = rotatedStream(frameRotation()) || cam.stream;
     var rec;
     try {
-      rec = new MediaRecorder(cam.stream, opts);
+      rec = new MediaRecorder(source, opts);
     } catch (e) {
-      rec = new MediaRecorder(cam.stream);
+      rec = new MediaRecorder(source);
     }
     cam.chunks = [];
     rec.ondataavailable = function (e) { if (e.data && e.data.size) cam.chunks.push(e.data); };
@@ -459,6 +463,8 @@
     if (!rec) return Promise.resolve();
     cam.recorder = null;
     clearInterval(cam.timer);
+    var stopPipe = cam.pipe;
+    cam.pipe = null;
     el.cam.classList.remove('recording');
     el.camShutter.setAttribute('aria-label', 'Mulai rekam');
     setRecordingControls(false);
@@ -467,6 +473,7 @@
         var type = (rec.mimeType || 'video/webm').split(';')[0];
         var blob = new Blob(cam.chunks, { type: type });
         cam.chunks = [];
+        if (stopPipe) stopPipe();
         if (blob.size) {
           var ext = /mp4/.test(type) ? '.mp4' : '.webm';
           addCaptured(new File([blob], 'Video ' + stamp() + ext, { type: type, lastModified: Date.now() }));
@@ -490,6 +497,94 @@
     var fmt = function (s) { return ('0' + Math.floor(s / 60)).slice(-2) + ':' + ('0' + (s % 60)).slice(-2); };
     el.camTimer.textContent = fmt(sec) + ' / ' + fmt(MAX_VIDEO_SEC);
     if (sec >= MAX_VIDEO_SEC) stopRecording();
+  }
+
+  // ---- Posisi HP (portrait/landscape) dari sensor, berlaku walau rotasi otomatis dimatikan
+
+  var orient = { device: 0, listening: false };
+
+  function startOrientation() {
+    if (orient.listening || !window.DeviceOrientationEvent) return;
+    orient.listening = true;
+    window.addEventListener('deviceorientation', onDeviceOrientation);
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      // iPhone: sensor baru aktif setelah diizinkan, dan harus diminta dari ketukan pengguna
+      DeviceOrientationEvent.requestPermission().catch(function () {});
+    }
+  }
+
+  function onDeviceOrientation(e) {
+    if (e.beta == null || e.gamma == null) return;
+    var b = e.beta * Math.PI / 180, g = e.gamma * Math.PI / 180;
+    // arah "atas" dunia dalam koordinat HP (x = kanan layar, y = atas layar)
+    var ux = -Math.sin(g) * Math.cos(b), uy = Math.sin(b);
+    var ax = Math.abs(ux), ay = Math.abs(uy);
+    if (Math.max(ax, ay) < 0.55) return; // HP hampir datar → pakai posisi terakhir
+    var angle;
+    if (ay > ax + 0.15) angle = 0;
+    else if (ax > ay + 0.15) angle = ux > 0 ? 90 : 270;
+    else return;
+    if (angle !== orient.device) {
+      orient.device = angle;
+      applyCamRotation();
+    }
+  }
+
+  function screenAngle() {
+    var a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle : (window.orientation || 0);
+    return ((a % 360) + 360) % 360;
+  }
+
+  /** Selisih posisi HP dengan posisi layar (0 bila layar ikut berputar). */
+  function uiDelta() {
+    var d = (orient.device - screenAngle() + 360) % 360;
+    return d === 180 ? 0 : d;
+  }
+
+  /** Putaran (searah jarum jam) yang harus diterapkan ke gambar kamera. */
+  function frameRotation() {
+    var d = uiDelta();
+    if (!d) return 0;
+    return cam.facing === 'user' ? d : (360 - d) % 360;
+  }
+
+  function applyCamRotation() {
+    el.cam.style.setProperty('--rot', uiDelta() + 'deg');
+    el.cam.classList.toggle('turned', uiDelta() !== 0);
+  }
+
+  function drawRotated(canvas, src, w, h, rot) {
+    var side = rot === 90 || rot === 270;
+    canvas.width = side ? h : w;
+    canvas.height = side ? w : h;
+    var ctx = canvas.getContext('2d');
+    ctx.save();
+    if (rot === 90) { ctx.translate(h, 0); ctx.rotate(Math.PI / 2); }
+    else if (rot === 270) { ctx.translate(0, w); ctx.rotate(-Math.PI / 2); }
+    else if (rot === 180) { ctx.translate(w, h); ctx.rotate(Math.PI); }
+    ctx.drawImage(src, 0, 0, w, h);
+    ctx.restore();
+    return ctx;
+  }
+
+  /** Stream video yang sudah diputar lewat canvas (untuk rekam landscape saat layar terkunci portrait). */
+  function rotatedStream(rot) {
+    var v = el.camVideo;
+    if (!rot || !v.videoWidth) return null;
+    var canvas = document.createElement('canvas');
+    if (!canvas.captureStream) return null;
+    var w = v.videoWidth, h = v.videoHeight;
+    drawRotated(canvas, v, w, h, rot);
+    var out = canvas.captureStream(30);
+    cam.stream.getAudioTracks().forEach(function (t) { out.addTrack(t); });
+    var running = true;
+    var timer = setInterval(function () { if (running && v.videoWidth) drawRotated(canvas, v, w, h, rot); }, 1000 / 30);
+    cam.pipe = function () {
+      running = false;
+      clearInterval(timer);
+      out.getVideoTracks().forEach(function (t) { t.stop(); });
+    };
+    return out;
   }
 
   function addCaptured(file) {

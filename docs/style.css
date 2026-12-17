@@ -365,6 +365,40 @@ body.cam-open { overflow: hidden; }
 }
 .cam-done:disabled { opacity: .4; }
 .cam-small { margin: 10px 0 0; font-size: .78rem; color: rgba(255,255,255,.8); }
+
+/* HP dimiringkan tetapi layar terkunci portrait: ikon ikut berputar seperti kamera bawaan */
+.cam .cam-btn, .cam-thumb, .cam-done, .cam-timer, .shutter {
+  transform: rotate(var(--rot, 0deg));
+  transition: transform .3s;
+}
+.shutter:active { transform: rotate(var(--rot, 0deg)) scale(.94); }
+.cam.turned .cam-timer { transform: translateY(90px) rotate(var(--rot, 0deg)); }
+
+/* Layar ikut berputar (landscape): tombol pindah ke sisi kanan */
+@media (orientation: landscape) and (max-height: 600px) {
+  .cam-top { padding-right: calc(150px + env(safe-area-inset-right)); }
+  .cam-bottom {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: calc(140px + env(safe-area-inset-right));
+    margin: 0;
+    padding: 12px calc(12px + env(safe-area-inset-right)) 12px 12px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 14px;
+    background: linear-gradient(90deg, transparent, rgba(0,0,0,.65));
+  }
+  .cam-modes { margin: 0; flex-direction: column; }
+  .cam-controls { grid-template-columns: auto; justify-items: center; gap: 14px; }
+  .cam-thumb, .cam-done { justify-self: center; }
+  .cam-thumb { order: 3; }
+  .cam-small { display: none; }
+  .cam-error { margin-right: 160px; }
+}
 .foot p { margin: 0 0 10px; }
 
 .toggle {
